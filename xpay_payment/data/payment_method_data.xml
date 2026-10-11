@@ -1,13 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo noupdate="1">
     <!--
-        Odoo 19 does not ship payment.method records for fawry or instapay
-        (unlike card/aman/valu/sympl/tabby/tamara/mobile_wallet_eg/
+        Odoo 19 does not ship payment.method records for fawry, instapay or
+        apple_pay (unlike card/aman/valu/sympl/tabby/tamara/mobile_wallet_eg/
         samsung_pay/bank_transfer, which it does). image is a required
-        field on payment.method: Fawry uses the brand mark shipped at
-        static/src/img/fawry.png; no InstaPay artwork exists anywhere in
-        the repository, so it keeps a 1x1 transparent PNG placeholder
-        rather than a missing image.
+        field on payment.method: Fawry and Apple Pay use the brand marks
+        shipped at static/src/img/fawry.png and static/src/img/apple_pay.png
+        (Apple's supplied mark, not the different picture Odoo keeps in its
+        payment module); no InstaPay artwork exists anywhere in the
+        repository, so it keeps a 1x1 transparent PNG placeholder rather
+        than a missing image.
     -->
 
     <record id="payment_method_fawry" model="payment.method">
@@ -36,5 +38,17 @@
         <field name="support_refund">partial</field>
         <field name="supported_country_ids" eval="[Command.set([ref('base.eg')])]"/>
         <field name="supported_currency_ids" eval="[Command.set([ref('base.EGP')])]"/>
+    </record>
+
+    <record id="payment_method_apple_pay" model="payment.method">
+        <field name="name">Apple Pay</field>
+        <field name="code">apple_pay</field>
+        <field name="sequence">1000</field>
+        <field name="active">False</field>
+        <field name="image" type="base64" file="xpay_payment/static/src/img/apple_pay.png"/>
+        <field name="support_tokenization">False</field>
+        <field name="support_express_checkout">False</field>
+        <field name="support_manual_capture">none</field>
+        <field name="support_refund">partial</field>
     </record>
 </odoo>

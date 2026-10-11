@@ -46,6 +46,48 @@ class TestInstall(TransactionCase):
             )
         self.assertEqual(valu.image, expected)
 
+    def test_apple_pay_method_is_shipped_inactive_with_the_brand_mark(self):
+        apple_pay = self.env.ref("xpay_payment.payment_method_apple_pay")
+        self.assertEqual(apple_pay.code, "apple_pay")
+        self.assertEqual(apple_pay.name, "Apple Pay")
+        self.assertFalse(apple_pay.active)
+        self.assertFalse(apple_pay.support_tokenization)
+        self.assertFalse(apple_pay.support_express_checkout)
+        self.assertEqual(apple_pay.support_refund, "partial")
+
+        # The field resizes and re-encodes on write, so the comparison is
+        # with its own processing of each file's bytes.
+        with file_open("xpay_payment/static/src/img/apple_pay.png", "rb") as handle:
+            shipped = base64.b64encode(
+                image_process(handle.read(), size=(64, 64), verify_resolution=True)
+            )
+        with file_open("payment/static/img/apple_pay.png", "rb") as handle:
+            odoo_picture = base64.b64encode(
+                image_process(handle.read(), size=(64, 64), verify_resolution=True)
+            )
+        self.assertEqual(apple_pay.image, shipped)
+        self.assertNotEqual(apple_pay.image, odoo_picture)
+
+        provider = self.env.ref("xpay_payment.payment_provider_xpay")
+        self.assertIn(apple_pay, provider.with_context(active_test=False).payment_method_ids)
+
+    def test_brand_image_is_reapplied_for_apple_pay(self):
+        # The same minimal valid 1x1 transparent PNG as above.
+        placeholder = (
+            b"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk"
+            b"YAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+        )
+        apple_pay = self.env.ref("xpay_payment.payment_method_apple_pay")
+        apple_pay.write({"image": placeholder})
+
+        self.env["payment.method"]._xpay_apply_brand_images()
+
+        with file_open("xpay_payment/static/src/img/apple_pay.png", "rb") as handle:
+            expected = base64.b64encode(
+                image_process(handle.read(), size=(64, 64), verify_resolution=True)
+            )
+        self.assertEqual(apple_pay.image, expected)
+
     def _base_method(self, model_name, method_name, base_module):
         """The class actually defining `method_name` under `base_module` in
         the registry's MRO for `model_name` -- the framework's own class,

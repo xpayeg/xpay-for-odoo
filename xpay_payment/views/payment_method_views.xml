@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!--
+        A wallet cannot be switched on until its XPay setup is complete;
+        switching it off stays possible.
+    -->
+    <record id="payment_method_tree" model="ir.ui.view">
+        <field name="name">XPay Payment Method List</field>
+        <field name="model">payment.method</field>
+        <field name="inherit_id" ref="payment.payment_method_tree"/>
+        <field name="arch" type="xml">
+            <field name="active" position="attributes">
+                <attribute name="readonly">not active and not xpay_activation_allowed</attribute>
+            </field>
+        </field>
+    </record>
+
+</odoo>

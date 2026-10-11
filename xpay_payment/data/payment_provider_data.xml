@@ -31,6 +31,7 @@
                     ref('payment.payment_method_bank_transfer'),
                     ref('payment_method_fawry'),
                     ref('payment_method_instapay'),
+                    ref('payment_method_apple_pay'),
                 ])
             ]"
         />

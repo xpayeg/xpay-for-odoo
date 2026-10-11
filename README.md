@@ -33,10 +33,18 @@ restart Odoo and update the apps list. Install **XPay** from **Apps**.
 ## Payment methods and currencies
 
 The methods and currencies XPay offers at checkout come from your XPay account: cards in every
-currency your account accepts, and in EGP the local methods your account has enabled, such as
-Fawry, ValU, InstaPay and mobile wallets. They are read when you connect and when you click
-**Refresh account**. You can narrow the currency list on the provider's **Configuration**
-tab; **Refresh account** resets it to what your account supports.
+currency your account accepts, Apple Pay where your account offers it, and in EGP the local
+methods your account has enabled, such as Fawry, ValU, InstaPay and mobile wallets. They are
+read when you connect and when you click **Refresh account**. You can narrow the currency list
+on the provider's **Configuration** tab; **Refresh account** resets it to what your account
+supports.
+
+Apple Pay stays off until its setup is complete. The XPay provider form shows the two setup
+steps: your Apple certificates in the XPay dashboard, and Apple's domain verification file,
+which you upload on the form and the module serves for you. When both are done, switch Apple
+Pay on with **Enable Payment Methods** on the **Configuration** tab; its switch stays greyed
+out until then. See
+[Apple Pay does not appear or cannot start](docs/TROUBLESHOOTING.md#apple-pay-does-not-appear-or-cannot-start).
 
 ## Refunds
 
@@ -44,6 +52,12 @@ Refund from Odoo: open the payment from the order or invoice and click **Refund*
 amount or part of it. XPay confirms each refund and the module records it as a refund
 transaction on the order. Refunds made in the XPay dashboard are copied back to Odoo the same
 way. ValU payments cannot be refunded through XPay.
+
+## Languages
+
+The module is in English and Arabic. Add Arabic under **Settings > Languages > Add
+Languages** and Odoo loads the module's Arabic with it. The XPay payment fields follow the
+shopper's language.
 
 ## Something wrong?
 

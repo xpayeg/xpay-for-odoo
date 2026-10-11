@@ -1,0 +1,32 @@
+[
+    {
+        "amount": "750.0",
+        "currency": "EGP",
+        "currency_decimals": 2,
+        "minor_amount": 75000
+    },
+    {
+        "amount": "225.0",
+        "currency": "EGP",
+        "currency_decimals": 2,
+        "minor_amount": 22500
+    },
+    {
+        "amount": "25.5",
+        "currency": "EGP",
+        "currency_decimals": 2,
+        "minor_amount": 2550
+    },
+    {
+        "amount": "1.005",
+        "currency": "EGP",
+        "currency_decimals": 2,
+        "minor_amount": 101
+    },
+    {
+        "amount": "12.3456",
+        "currency": "KWD",
+        "currency_decimals": 3,
+        "minor_amount": 12346
+    }
+]

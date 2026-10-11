@@ -1,5 +1,9 @@
 from . import (
     common,
+    test_apple_pay_domain,
+    test_apple_pay_readiness,
+    test_apple_pay_settings,
+    test_arabic,
     test_checkout,
     test_connect,
     test_connect_callback,

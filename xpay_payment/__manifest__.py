@@ -1,7 +1,7 @@
 {
     "name": "XPay Payment Provider",
     "summary": "Accept payments with XPay",
-    "version": "19.0.1.1.1",
+    "version": "19.0.1.2.0",
     "category": "Accounting/Payment Providers",
     "author": "XPay",
     "website": "https://xpay.app",
@@ -23,6 +23,7 @@
         "views/payment_xpay_templates.xml",
         "views/payment_templates.xml",
         "views/payment_provider_views.xml",
+        "views/payment_method_views.xml",
         "data/payment_method_data.xml",
         "data/payment_method_images.xml",
         "data/payment_provider_data.xml",

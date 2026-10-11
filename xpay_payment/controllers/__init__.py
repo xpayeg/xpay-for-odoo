@@ -1,1 +1,1 @@
-from . import connect, main
+from . import apple_pay_domain, connect, main
