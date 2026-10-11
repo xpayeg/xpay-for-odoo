@@ -1,3 +1,6 @@
+import json
+from pathlib import Path
+
 from odoo.exceptions import UserError, ValidationError
 from odoo.tests import tagged
 
@@ -225,6 +228,34 @@ class TestCheckout(XPayCommon):
 
         self.assertEqual(action, "superseded_paid")
         self.assertEqual(tx.state, "draft")
+
+    def test_payment_form_amount_fixture_matches_the_session_amount(self):
+        # The payment form's JavaScript tests turn each amount in this file into the minor
+        # amount the fields display before they are submitted; XPay refuses a session whose
+        # total differs from it. Odoo's transaction route posts the amount as a float.
+        path = Path(__file__).resolve().parent / "fixtures" / "payment_form_amounts.json"
+        cases = json.loads(path.read_text(encoding="utf-8"))
+        currencies = {"EGP": self.currency_egp, "KWD": self.currency_kwd}
+        transport = self._use_transport()
+        for index, case in enumerate(cases):
+            with self.subTest(amount=case["amount"], currency=case["currency"]):
+                currency = currencies[case["currency"]]
+                values = json.loads(
+                    self.provider._xpay_inline_form_values(750.0, currency, "card", "en_US")
+                )
+                self.assertEqual(values["currency_decimals"], case["currency_decimals"])
+                transport.queue(200, self.make_session(session_id=f"cs_amount_{index}"))
+                tx = self._create_transaction(
+                    "direct",
+                    amount=float(case["amount"]),
+                    currency_id=currency.id,
+                    reference=f"{self.reference} amount {index}",
+                )
+
+                tx._get_processing_values()
+
+                line = transport.last_call["json_body"]["lineItems"][0]
+                self.assertEqual(line["priceData"]["unitAmount"], case["minor_amount"])
 
     def test_unit_amount_over_the_int4_ceiling_is_refused_locally(self):
         transport = self._use_transport()

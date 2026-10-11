@@ -1,0 +1,30 @@
+{
+    "card": {
+        "publishable_key": "pk_test_abcdef123456",
+        "mode": "payment",
+        "minor_amount": 75000,
+        "currency": "EGP",
+        "currency_decimals": 2,
+        "payment_method_types": [
+            "card"
+        ],
+        "wallet_types": [
+            "apple_pay"
+        ],
+        "locale": "en"
+    },
+    "apple_pay": {
+        "publishable_key": "pk_test_abcdef123456",
+        "mode": "payment",
+        "minor_amount": 75000,
+        "currency": "EGP",
+        "currency_decimals": 2,
+        "payment_method_types": [
+            "apple_pay"
+        ],
+        "wallet_types": [
+            "apple_pay"
+        ],
+        "locale": "en"
+    }
+}

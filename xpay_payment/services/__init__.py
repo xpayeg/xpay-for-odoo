@@ -1,4 +1,5 @@
 from . import (
+    apple_pay_domain,
     checkout_service,
     connect_service,
     escalation,

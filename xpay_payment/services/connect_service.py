@@ -9,7 +9,7 @@ from odoo.exceptions import UserError
 from ..xpay import connect, hosts
 from ..xpay.api_client import XPayApiClient
 from ..xpay.errors import XPayApiError, XPayTransportError
-from . import connect_errors, webhook_configurator
+from . import apple_pay_domain, connect_errors, webhook_configurator
 from .logging import get_logger, log
 
 _logger = get_logger(__name__)
@@ -144,19 +144,23 @@ def _ambiguous_exchange_error():
 
 def disconnect(provider):
     """Delete the webhook endpoint at XPay, clear every credential, and
-    switch the provider off. One write, so the state constraint sees the
-    cleared key and the disabled state together."""
+    switch the provider off. The Apple Pay domain check is kept: it
+    describes this store's address, not the account. One write, so the
+    state constraint sees the cleared key and the disabled state together."""
     provider.ensure_one()
     endpoint_id = provider._xpay_snapshot().get("webhook_endpoint_id")
     if endpoint_id and provider.xpay_restricted_key:
         webhook_configurator.decommission(provider, endpoint_id, provider._xpay_client())
 
+    domain_check = provider._xpay_snapshot().get(apple_pay_domain.SNAPSHOT_KEY)
     provider.write(
         {
             "xpay_publishable_key": False,
             "xpay_restricted_key": False,
             "xpay_webhook_secret": False,
-            "xpay_account_json": False,
+            "xpay_account_json": (
+                {apple_pay_domain.SNAPSHOT_KEY: domain_check} if domain_check else False
+            ),
             "state": "disabled",
             "is_published": False,
         }

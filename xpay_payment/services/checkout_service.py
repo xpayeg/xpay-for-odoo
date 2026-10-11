@@ -6,6 +6,7 @@ here — a new attempt simply gets a new session, and the previous attempt's
 session is expired best-effort.
 """
 
+from functools import partial
 from urllib.parse import quote
 
 from odoo import _
@@ -68,13 +69,14 @@ def _create_session(tx, provider):
         # Naming a type the account does not enable for this currency would
         # be refused by the platform anyway; failing before any call keeps
         # that refusal local and the reason legible to the merchant.
-        raise ValidationError(
-            _(
-                "XPay's connected account does not accept %(method)s for %(currency)s.",
-                method=tx.payment_method_id.name,
-                currency=currency_code,
-            )
-        )
+        raise _method_not_accepted(tx, currency_code)
+
+    # Odoo's transaction route accepts any posted payment method, switched
+    # on or not, and the payment form hides a wallet that is not ready; a
+    # page loaded before either changed can still post it.
+    wire_types = provider._xpay_offerable_wire_types(wire_types)
+    if not wire_types or not tx.payment_method_id.active:
+        raise _method_unavailable(tx)
 
     body = {
         "uiMode": "custom",
@@ -109,6 +111,21 @@ def _create_session(tx, provider):
     try:
         session = _post_session(client, body, key, tx)
     except XPayApiError as exc:
+        if exc.param == "paymentMethodTypes":
+            # XPay refused a method type the cached account still lists. The
+            # refusal below rolls this request back, so the account is read
+            # again only after the rollback, in a cursor of its own, and the
+            # payment form stops offering what XPay refused.
+            log(
+                _logger,
+                "error",
+                "checkout.method_list_rejected",
+                tx_reference=tx.reference,
+                types=",".join(wire_types),
+                code=exc.code,
+            )
+            tx.env.cr.postrollback.add(partial(_reread_account_after_rollback, provider))
+            raise _method_not_accepted(tx, currency_code) from exc
         if "customerId" not in body or exc.code != Codes.RESOURCE_MISSING:
             raise _shopper_safe(exc) from exc
         # A stored customer link the platform no longer knows about: clear
@@ -164,6 +181,37 @@ def _shopper_safe(exc):
     return UserError(
         _("XPay could not start the payment (%(code)s). Please try again.", code=exc.code)
     )
+
+
+def _method_not_accepted(tx, currency_code):
+    """The refusal for a payment method the connected account does not
+    accept for this currency, as the cached account says or as XPay
+    answered for this session."""
+    return ValidationError(
+        _(
+            "XPay's connected account does not accept %(method)s for %(currency)s.",
+            method=tx.payment_method_id.name,
+            currency=currency_code,
+        )
+    )
+
+
+def _method_unavailable(tx):
+    """The refusal for a payment method this payment cannot use: switched
+    off, or a wallet whose setup is not complete."""
+    return ValidationError(
+        _(
+            "%(method)s is not available for this payment. Choose another payment method.",
+            method=tx.payment_method_id.name,
+        )
+    )
+
+
+def _reread_account_after_rollback(provider):
+    """Read the account again once the request that hit XPay's refusal
+    has rolled back, in a cursor of its own so the new body is kept."""
+    with provider.env.registry.cursor() as cr:
+        provider.with_env(provider.env(cr=cr))._xpay_refresh_account()
 
 
 def _customer_fields(tx, plane, link=True):

@@ -1,0 +1,998 @@
+# Translation of Odoo Server.
+# This file contains the translation of the following modules:
+# 	* xpay_payment
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo Server 18.0-20260908\n"
+"Report-Msgid-Bugs-To: \n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: \n"
+"Plural-Forms: \n"
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/models/payment_method.py:0
+msgid ""
+"%(method)s cannot be switched on until its setup is complete. Finish the "
+"setup in your XPay dashboard and upload Apple's domain verification file on "
+"the XPay payment provider, then use Refresh account to check again."
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/services/checkout_service.py:0
+msgid ""
+"%(method)s is not available for this payment. Choose another payment method."
+msgstr ""
+
+#. module: xpay_payment
+#: model_terms:ir.ui.view,arch_db:xpay_payment.payment_provider_form
+msgid ""
+". Shoppers\n"
+"                            cannot pay through XPay until this is complete."
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/services/connect_service.py:0
+msgid ""
+"A connection is already in progress for this provider. Please wait for it to"
+" finish, then try again."
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/models/payment_provider.py:0
+msgid "Account details refreshed."
+msgstr ""
+
+#. module: xpay_payment
+#: model:payment.method,name:xpay_payment.payment_method_aman
+msgid "Aman"
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/services/refund_service.py:0
+msgid ""
+"Another refund on this payment is in progress. Please retry in a moment."
+msgstr ""
+
+#. module: xpay_payment
+#: model:payment.method,name:xpay_payment.payment_method_apple_pay
+#: model_terms:ir.ui.view,arch_db:xpay_payment.payment_provider_form
+msgid "Apple Pay"
+msgstr ""
+
+#. module: xpay_payment
+#: model_terms:ir.ui.view,arch_db:xpay_payment.payment_provider_form
+msgid "Apple Pay is on but hidden at checkout until setup is complete."
+msgstr ""
+
+#. module: xpay_payment
+#: model_terms:ir.ui.view,arch_db:xpay_payment.payment_provider_form
+msgid "Apple Pay needs a one-time setup before you can turn it on."
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-javascript
+#: code:addons/xpay_payment/static/src/js/payment_form.js:0
+msgid "Cannot display the payment form"
+msgstr ""
+
+#. module: xpay_payment
+#: model_terms:ir.ui.view,arch_db:xpay_payment.payment_provider_form
+msgid "Click Refresh account to save your changes and check the setup again."
+msgstr ""
+
+#. module: xpay_payment
+#: model:ir.model.fields,field_description:xpay_payment.field_payment_provider__code
+msgid "Code"
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/models/payment_provider.py:0
+msgid "Complete"
+msgstr ""
+
+#. module: xpay_payment
+#: model_terms:ir.ui.view,arch_db:xpay_payment.payment_provider_form
+msgid "Complete setup"
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/models/payment_provider.py:0
+msgid "Connect XPay from the provider form in your browser."
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/models/payment_provider.py:0
+msgid "Connect an XPay account before switching XPay on."
+msgstr ""
+
+#. module: xpay_payment
+#: model_terms:ir.ui.view,arch_db:xpay_payment.payment_provider_form
+msgid "Connect with XPay"
+msgstr ""
+
+#. module: xpay_payment
+#: model_terms:ir.ui.view,arch_db:xpay_payment.payment_provider_form
+msgid ""
+"Connect your live XPay account. It replaces the test connection and enables "
+"XPay for shoppers."
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/models/payment_provider.py:0
+msgid "Connected to %(merchant)s (%(plane)s)"
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/models/payment_provider.py:0
+msgid "Connected to %(merchant)s (%(plane)s) since %(date)s"
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/services/connect_service.py:0
+msgid ""
+"Connected, but could not read your XPay account. Please try connecting "
+"again."
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/services/connect_service.py:0
+msgid ""
+"Connected, but could not set up the webhook. Nothing was changed; please try"
+" again."
+msgstr ""
+
+#. module: xpay_payment
+#: model_terms:ir.ui.view,arch_db:xpay_payment.payment_provider_form
+msgid "Connection"
+msgstr ""
+
+#. module: xpay_payment
+#: model:ir.model,name:xpay_payment.model_res_partner
+msgid "Contact"
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/services/connect_service.py:0
+msgid "Could not read your XPay account. Please try Complete setup again."
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/models/payment_provider.py:0
+msgid "Could not read your XPay account. Please try again."
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/services/connect_service.py:0
+msgid "Could not set up the webhook. Please try Complete setup again."
+msgstr ""
+
+#. module: xpay_payment
+#: model_terms:ir.ui.view,arch_db:xpay_payment.payment_provider_form
+msgid "Disconnect"
+msgstr ""
+
+#. module: xpay_payment
+#: model_terms:ir.ui.view,arch_db:xpay_payment.payment_provider_form
+msgid ""
+"Disconnect this store from XPay? The webhook is removed and XPay is switched"
+" off until you connect again."
+msgstr ""
+
+#. module: xpay_payment
+#: model:ir.model.fields,field_description:xpay_payment.field_payment_provider__xpay_apple_pay_domain_file
+#: model_terms:ir.ui.view,arch_db:xpay_payment.payment_provider_form
+msgid "Domain verification file"
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/models/payment_provider.py:0
+msgid "Failing since %(when)s: %(reason)s"
+msgstr ""
+
+#. module: xpay_payment
+#: model:payment.method,name:xpay_payment.payment_method_fawry
+msgid "Fawry"
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/models/payment_provider.py:0
+msgid "Found"
+msgstr ""
+
+#. module: xpay_payment
+#: model_terms:ir.ui.view,arch_db:xpay_payment.payment_provider_form
+msgid "Go live"
+msgstr ""
+
+#. module: xpay_payment
+#: model:ir.model,name:xpay_payment.model_ir_http
+msgid "HTTP Routing"
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/models/payment_provider.py:0
+msgid "Healthy. Last event received %(when)s"
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-javascript
+#: code:addons/xpay_payment/static/src/js/payment_form.js:0
+msgid "Incorrect payment details"
+msgstr ""
+
+#. module: xpay_payment
+#: model:payment.method,name:xpay_payment.payment_method_instapay
+msgid "InstaPay"
+msgstr ""
+
+#. module: xpay_payment
+#: model:ir.model.fields.selection,name:xpay_payment.selection__payment_provider__xpay_plane__live
+msgid "Live"
+msgstr ""
+
+#. module: xpay_payment
+#: model:payment.method,name:xpay_payment.payment_method_mobile_wallet_eg
+msgid "Mobile Wallets Egypt"
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/models/payment_provider.py:0
+msgid "Not complete"
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/models/payment_provider.py:0
+msgid "Not connected"
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/models/payment_provider.py:0
+msgid "Not found"
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/models/payment_provider.py:0
+msgid "Not set up. Use Reconfigure webhook."
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/models/payment_provider.py:0
+msgid "Only administrators can connect XPay."
+msgstr ""
+
+#. module: xpay_payment
+#: model:ir.model,name:xpay_payment.model_payment_method
+msgid "Payment Method"
+msgstr ""
+
+#. module: xpay_payment
+#: model:ir.model,name:xpay_payment.model_payment_provider
+msgid "Payment Provider"
+msgstr ""
+
+#. module: xpay_payment
+#: model:ir.model,name:xpay_payment.model_payment_transaction
+msgid "Payment Transaction"
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-javascript
+#: code:addons/xpay_payment/static/src/js/payment_form.js:0
+msgid "Payment processing failed"
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-javascript
+#: code:addons/xpay_payment/static/src/js/payment_form.js:0
+msgid "Payment was not completed. You can try again."
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-javascript
+#: code:addons/xpay_payment/static/src/js/payment_form.js:0
+msgid ""
+"Please finish filling in the payment details before placing your order."
+msgstr ""
+
+#. module: xpay_payment
+#: model_terms:ir.ui.view,arch_db:xpay_payment.payment_provider_form
+msgid "Read the setup guide"
+msgstr ""
+
+#. module: xpay_payment
+#: model_terms:ir.ui.view,arch_db:xpay_payment.payment_provider_form
+msgid "Reconfigure webhook"
+msgstr ""
+
+#. module: xpay_payment
+#: model_terms:ir.ui.view,arch_db:xpay_payment.payment_provider_form
+msgid "Refresh account"
+msgstr ""
+
+#. module: xpay_payment
+#: model_terms:ir.ui.view,arch_db:xpay_payment.payment_provider_form
+msgid "Replace the uploaded file"
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/models/payment_provider.py:0
+msgid "Set up. Waiting for the first event."
+msgstr ""
+
+#. module: xpay_payment
+#: model_terms:ir.ui.view,arch_db:xpay_payment.payment_provider_form
+msgid "Switch to a test account"
+msgstr ""
+
+#. module: xpay_payment
+#: model:payment.method,name:xpay_payment.payment_method_sympl
+msgid "Sympl"
+msgstr ""
+
+#. module: xpay_payment
+#: model:payment.method,name:xpay_payment.payment_method_tabby
+msgid "Tabby"
+msgstr ""
+
+#. module: xpay_payment
+#: model:payment.method,name:xpay_payment.payment_method_tamara
+msgid "Tamara"
+msgstr ""
+
+#. module: xpay_payment
+#: model:ir.model.fields.selection,name:xpay_payment.selection__payment_provider__xpay_plane__test
+msgid "Test"
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/models/payment_provider.py:0
+msgid ""
+"That file is not an Apple Pay domain verification file. Download it again "
+"from your Apple Developer account and upload it unchanged."
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/models/payment_transaction.py:0
+msgid ""
+"The amount from the payment data doesn't match the one from the transaction."
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/models/payment_transaction.py:0
+msgid ""
+"The currency from the payment data doesn't match the one from the "
+"transaction."
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-javascript
+#: code:addons/xpay_payment/static/src/js/payment_form.js:0
+msgid "The payment fields are still loading. Please try again in a moment."
+msgstr ""
+
+#. module: xpay_payment
+#: model:ir.model.fields,help:xpay_payment.field_payment_provider__code
+msgid "The technical code of this payment provider."
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/services/checkout_service.py:0
+msgid "This amount is too large for XPay to process."
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-javascript
+#: code:addons/xpay_payment/static/src/js/payment_form.js:0
+msgid ""
+"This payment is taking longer than expected. Do not pay again. Check your "
+"order status or your XPay app before retrying, and contact us if you are "
+"unsure."
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/services/refund_service.py:0
+msgid ""
+"This refund has no locked exchange rate. Refund the full amount instead, or "
+"issue the partial refund from your XPay dashboard."
+msgstr ""
+
+#. module: xpay_payment
+#: model_terms:ir.ui.view,arch_db:xpay_payment.payment_provider_form
+msgid ""
+"Upload the domain verification file from your Apple Developer account. The "
+"module serves it at:"
+msgstr ""
+
+#. module: xpay_payment
+#: model_terms:ir.ui.view,arch_db:xpay_payment.payment_provider_form
+msgid "Upload the file"
+msgstr ""
+
+#. module: xpay_payment
+#: model:payment.method,name:xpay_payment.payment_method_valu
+msgid "ValU"
+msgstr ""
+
+#. module: xpay_payment
+#: model_terms:ir.ui.view,arch_db:xpay_payment.payment_provider_form
+msgid "Webhook"
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/models/payment_provider.py:0
+msgid ""
+"Webhook reconfiguration already ran less than a minute ago. Try again after "
+"%(retry_at)s."
+msgstr ""
+
+#. module: xpay_payment
+#: model:ir.model.fields.selection,name:xpay_payment.selection__payment_provider__code__xpay
+#: model:payment.provider,name:xpay_payment.payment_provider_xpay
+msgid "XPay"
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/services/connect_service.py:0
+msgid ""
+"XPay could not be reached to register this store for Connect. Please try "
+"again."
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/services/connect_service.py:0
+msgid "XPay could not complete the connection. Please try again."
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/services/refund_service.py:0
+msgid "XPay could not process this refund (%(code)s). Please try again."
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/services/connect_service.py:0
+msgid "XPay could not register this store for Connect. Please try again."
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/services/checkout_service.py:0
+msgid "XPay could not start the payment (%(code)s). Please try again."
+msgstr ""
+
+#. module: xpay_payment
+#: model_terms:ir.ui.view,arch_db:xpay_payment.payment_provider_form
+msgid "XPay dashboard setup"
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/models/payment_provider.py:0
+msgid ""
+"XPay is connected to a live account. Set it to Enabled, or switch to a test "
+"account."
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/models/payment_provider.py:0
+msgid ""
+"XPay is connected to a test account. Use Go live to connect your live "
+"account before enabling it."
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/services/connect_service.py:0
+msgid "XPay is not connected."
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/models/payment_provider.py:0
+msgid ""
+"XPay is not connected. Connect your XPay account first. (code: "
+"gateway_not_configured)"
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/services/refund_service.py:0
+msgid ""
+"XPay is still processing a previous refund on this payment. Please retry in "
+"a moment."
+msgstr ""
+
+#. module: xpay_payment
+#: model_terms:ir.ui.view,arch_db:xpay_payment.payment_provider_form
+msgid "XPay opens its own sign-in page. No key is typed here."
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/services/order_sync.py:0
+msgid ""
+"XPay payment attempt declined [%(code)s]: %(message)s The shopper can retry;"
+" the transaction is unchanged."
+msgstr ""
+
+#. module: xpay_payment
+#: model_terms:ir.ui.view,arch_db:xpay_payment.payment_provider_form
+msgid "XPay reconnected with a new key, but setup did not finish while"
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/services/connect_service.py:0
+msgid ""
+"XPay reconnected, but the webhook could not be set up, so setup is "
+"incomplete. Use Complete setup on the payment provider to finish."
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/services/connect_service.py:0
+msgid ""
+"XPay reconnected, but your account could not be read, so setup is "
+"incomplete. Use Complete setup on the payment provider to finish."
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/services/order_sync.py:0
+msgid ""
+"XPay reported a payment on transaction %(ref)s that Odoo did not apply "
+"automatically (%(reason)s): session %(session_id)s, payment intent "
+"%(intent_id)s, charge %(charge_id)s, amount %(amount)s %(currency)s. Review "
+"this payment in your XPay dashboard, then complete or refund it manually."
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/services/order_sync.py:0
+msgid ""
+"XPay reported refund %(refund_id)s in a currency that does not match "
+"transaction %(ref)s, with no breakdown in the transaction's own currency. "
+"Nothing was recorded here. Review this refund in your XPay dashboard."
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/services/order_sync.py:0
+msgid ""
+"XPay reported refund %(refund_id)s that matches more than one unresolved "
+"refund attempt on transaction %(ref)s, sent under different requests. "
+"Nothing was changed here. Review this refund in your XPay dashboard."
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/services/order_sync.py:0
+msgid ""
+"XPay reported refund %(refund_id)s with an amount or currency that does not "
+"match what transaction %(ref)s requested. Nothing was changed here. Review "
+"this refund in your XPay dashboard."
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/services/order_sync.py:0
+msgid "XPay reported that this payment failed."
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/services/order_sync.py:0
+#: code:addons/xpay_payment/services/refund_service.py:0
+msgid "XPay reported that this refund failed or was canceled."
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/models/payment_provider.py:0
+msgid ""
+"XPay requires the site's base URL to be https to build webhook and redirect "
+"links."
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/services/checkout_service.py:0
+msgid "XPay returned a session URL that failed the host allowlist check."
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/services/refund_service.py:0
+msgid "XPay returned an unrecognized refund status."
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/models/payment_provider.py:0
+msgid ""
+"XPay setup is incomplete. Complete it from the payment provider before "
+"taking payments."
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/services/checkout_service.py:0
+msgid "XPay's connected account does not accept %(method)s for %(currency)s."
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/services/connect_service.py:0
+msgid ""
+"XPay's connection response could not be validated. Nothing was changed."
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/services/refund_service.py:0
+msgid "XPay's refund confirmation did not match the amount requested."
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/services/connect_service.py:0
+msgid ""
+"XPay's response to the connection request was unclear, so nothing was "
+"changed. If this store does not show as connected, revoke the connection in "
+"your XPay dashboard and connect again."
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/services/checkout_service.py:0
+msgid "XPay's session response was missing its client secret."
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/services/checkout_service.py:0
+msgid "XPay's session response was missing its id."
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/services/order_sync.py:0
+msgid "XPay: a refund report could not be recorded"
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/services/order_sync.py:0
+msgid "XPay: a refund report did not match what was requested"
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/services/order_sync.py:0
+msgid "XPay: a refund report matched more than one unresolved attempt"
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/services/order_sync.py:0
+msgid "XPay: review a payment on a closed order"
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/services/connect_errors.py:0
+msgid ""
+"XPay: the connection could not be completed. Nothing changed. Try again in a"
+" moment."
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/services/connect_errors.py:0
+msgid ""
+"XPay: the connection was canceled before it finished. Nothing changed. To "
+"try again, click Connect."
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/services/connect_errors.py:0
+msgid "XPay: the connection was not completed. %(description)s"
+msgstr ""
+
+#. module: xpay_payment
+#: model:ir.model.fields,field_description:xpay_payment.field_payment_provider__xpay_account_json
+msgid "Xpay Account Json"
+msgstr ""
+
+#. module: xpay_payment
+#: model:ir.model.fields,field_description:xpay_payment.field_payment_method__xpay_activation_allowed
+msgid "Xpay Activation Allowed"
+msgstr ""
+
+#. module: xpay_payment
+#: model:ir.model.fields,field_description:xpay_payment.field_payment_provider__xpay_apple_pay_active
+msgid "Xpay Apple Pay Active"
+msgstr ""
+
+#. module: xpay_payment
+#: model:ir.model.fields,field_description:xpay_payment.field_payment_provider__xpay_apple_pay_dashboard_status
+msgid "Xpay Apple Pay Dashboard Status"
+msgstr ""
+
+#. module: xpay_payment
+#: model:ir.model.fields,field_description:xpay_payment.field_payment_provider__xpay_apple_pay_domain_filename
+msgid "Xpay Apple Pay Domain Filename"
+msgstr ""
+
+#. module: xpay_payment
+#: model:ir.model.fields,field_description:xpay_payment.field_payment_provider__xpay_apple_pay_domain_status
+msgid "Xpay Apple Pay Domain Status"
+msgstr ""
+
+#. module: xpay_payment
+#: model:ir.model.fields,field_description:xpay_payment.field_payment_provider__xpay_apple_pay_domain_url
+msgid "Xpay Apple Pay Domain Url"
+msgstr ""
+
+#. module: xpay_payment
+#: model:ir.model.fields,field_description:xpay_payment.field_payment_provider__xpay_apple_pay_guide_url
+msgid "Xpay Apple Pay Guide Url"
+msgstr ""
+
+#. module: xpay_payment
+#: model:ir.model.fields,field_description:xpay_payment.field_payment_provider__xpay_apple_pay_offered
+msgid "Xpay Apple Pay Offered"
+msgstr ""
+
+#. module: xpay_payment
+#: model:ir.model.fields,field_description:xpay_payment.field_payment_provider__xpay_apple_pay_setup_complete
+msgid "Xpay Apple Pay Setup Complete"
+msgstr ""
+
+#. module: xpay_payment
+#: model:ir.model.fields,field_description:xpay_payment.field_payment_transaction__xpay_charge_id
+msgid "Xpay Charge"
+msgstr ""
+
+#. module: xpay_payment
+#: model:ir.model.fields,field_description:xpay_payment.field_payment_provider__xpay_connect_error
+msgid "Xpay Connect Error"
+msgstr ""
+
+#. module: xpay_payment
+#: model:ir.model.fields,field_description:xpay_payment.field_payment_provider__xpay_connection_status
+msgid "Xpay Connection Status"
+msgstr ""
+
+#. module: xpay_payment
+#: model:ir.model.fields,field_description:xpay_payment.field_res_partner__xpay_customer_ids
+#: model:ir.model.fields,field_description:xpay_payment.field_res_users__xpay_customer_ids
+msgid "Xpay Customer"
+msgstr ""
+
+#. module: xpay_payment
+#: model:ir.model.fields,field_description:xpay_payment.field_payment_provider__xpay_is_connected
+msgid "Xpay Is Connected"
+msgstr ""
+
+#. module: xpay_payment
+#: model:ir.model.fields,field_description:xpay_payment.field_payment_transaction__xpay_payment_intent_id
+msgid "Xpay Payment Intent"
+msgstr ""
+
+#. module: xpay_payment
+#: model:ir.model.fields,field_description:xpay_payment.field_payment_provider__xpay_plane
+msgid "Xpay Plane"
+msgstr ""
+
+#. module: xpay_payment
+#: model:ir.model.fields,field_description:xpay_payment.field_payment_transaction__xpay_presentment_json
+msgid "Xpay Presentment Json"
+msgstr ""
+
+#. module: xpay_payment
+#: model:ir.model.fields,field_description:xpay_payment.field_payment_transaction__xpay_processed_event_ids
+msgid "Xpay Processed Event"
+msgstr ""
+
+#. module: xpay_payment
+#: model:ir.model.fields,field_description:xpay_payment.field_payment_transaction__xpay_processing_amount_minor
+msgid "Xpay Processing Amount Minor"
+msgstr ""
+
+#. module: xpay_payment
+#: model:ir.model.fields,field_description:xpay_payment.field_payment_provider__xpay_publishable_key
+msgid "Xpay Publishable Key"
+msgstr ""
+
+#. module: xpay_payment
+#: model:ir.model.fields,field_description:xpay_payment.field_payment_transaction__xpay_refund_awaiting_answer
+msgid "Xpay Refund Awaiting Answer"
+msgstr ""
+
+#. module: xpay_payment
+#: model:ir.model.fields,field_description:xpay_payment.field_payment_transaction__xpay_refund_idempotency_key
+msgid "Xpay Refund Idempotency Key"
+msgstr ""
+
+#. module: xpay_payment
+#: model:ir.model.fields,field_description:xpay_payment.field_payment_transaction__xpay_refund_rejected
+msgid "Xpay Refund Rejected"
+msgstr ""
+
+#. module: xpay_payment
+#: model:ir.model.fields,field_description:xpay_payment.field_payment_provider__xpay_restricted_key
+msgid "Xpay Restricted Key"
+msgstr ""
+
+#. module: xpay_payment
+#: model:ir.model.fields,field_description:xpay_payment.field_payment_transaction__xpay_session_id
+msgid "Xpay Session"
+msgstr ""
+
+#. module: xpay_payment
+#: model:ir.model.fields,field_description:xpay_payment.field_payment_transaction__xpay_session_attempt
+msgid "Xpay Session Attempt"
+msgstr ""
+
+#. module: xpay_payment
+#: model:ir.model.fields,field_description:xpay_payment.field_payment_provider__xpay_setup_incomplete
+msgid "Xpay Setup Incomplete"
+msgstr ""
+
+#. module: xpay_payment
+#: model:ir.model.fields,field_description:xpay_payment.field_payment_provider__xpay_setup_incomplete_step_label
+msgid "Xpay Setup Incomplete Step Label"
+msgstr ""
+
+#. module: xpay_payment
+#: model:ir.model.fields,field_description:xpay_payment.field_payment_transaction__xpay_superseded_session_ids
+msgid "Xpay Superseded Session"
+msgstr ""
+
+#. module: xpay_payment
+#: model:ir.model.fields,field_description:xpay_payment.field_payment_provider__xpay_webhook_secret
+msgid "Xpay Webhook Secret"
+msgstr ""
+
+#. module: xpay_payment
+#: model:ir.model.fields,field_description:xpay_payment.field_payment_provider__xpay_webhook_status
+msgid "Xpay Webhook Status"
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/services/connect_service.py:0
+msgid ""
+"Your XPay API key is missing the following permission(s): %(permissions)s. "
+"Grant them in your XPay dashboard, then connect again."
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/services/connect_service.py:0
+msgid ""
+"Your XPay account is not activated for live payments yet. Complete the "
+"activation in your XPay dashboard, then use Go live again. Nothing was "
+"changed."
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-javascript
+#: code:addons/xpay_payment/static/src/js/payment_form.js:0
+msgid "Your order changed"
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-javascript
+#: code:addons/xpay_payment/static/src/js/payment_form.js:0
+msgid "Your order total has changed. Reloading the page."
+msgstr ""
+
+#. module: xpay_payment
+#: model_terms:payment.provider,auth_msg:xpay_payment.payment_provider_xpay
+msgid "Your payment has been authorized."
+msgstr ""
+
+#. module: xpay_payment
+#: model_terms:payment.provider,cancel_msg:xpay_payment.payment_provider_xpay
+msgid "Your payment has been cancelled."
+msgstr ""
+
+#. module: xpay_payment
+#: model_terms:payment.provider,pending_msg:xpay_payment.payment_provider_xpay
+msgid ""
+"Your payment has been successfully processed but is waiting for approval."
+msgstr ""
+
+#. module: xpay_payment
+#: model_terms:payment.provider,done_msg:xpay_payment.payment_provider_xpay
+msgid "Your payment has been successfully processed."
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/services/connect_errors.py:0
+msgid "checking permissions"
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/models/payment_provider.py:0
+msgid "live account"
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/services/connect_errors.py:0
+msgid "reading your account"
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/services/connect_errors.py:0
+msgid "setting up the webhook"
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/models/payment_provider.py:0
+msgid "test account"
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/models/payment_provider.py:0
+msgid "unknown"
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/models/payment_method.py:0
+msgid "wallet setup not complete or currency not enabled"
+msgstr ""
+
+#. module: xpay_payment
+#. odoo-python
+#: code:addons/xpay_payment/models/payment_provider.py:0
+msgid "your XPay account"
+msgstr ""

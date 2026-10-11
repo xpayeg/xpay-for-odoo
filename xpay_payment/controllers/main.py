@@ -1,16 +1,18 @@
-"""`/payment/xpay/return` (thank-you-page re-check) and
-`/payment/xpay/webhook/<provider>` (the payment authority).
+"""`/payment/xpay/return` (thank-you-page re-check), `/payment/xpay/outcome`
+(whether a payment that did not come back as a success may be tried again)
+and `/payment/xpay/webhook/<provider>` (the payment authority).
 """
 
 import json
 
 from odoo import fields, http
+from odoo.addons.payment.controllers.post_processing import PaymentPostProcessing
 from odoo.exceptions import ValidationError
 from odoo.http import request
 
 from ..services import order_sync
 from ..services.logging import get_logger, log
-from ..xpay import events, signature
+from ..xpay import events, lifecycle, signature
 from ..xpay.errors import Codes, SignatureError, XPayApiError
 
 _logger = get_logger(__name__)
@@ -66,6 +68,52 @@ class XPayMainController(http.Controller):
                 )
 
         return request.redirect("/payment/status")
+
+    @http.route("/payment/xpay/outcome", type="json", auth="public")
+    def xpay_outcome(self, reference=None, **kwargs):
+        """`paid`, `unpaid` or `unknown` for a payment whose confirmation did
+        not come back as a success, read from the session at XPay. `unpaid`
+        means XPay is certain no money moved and the session can still be
+        paid, and is the only answer that lets the shopper try again.
+
+        It answers only for the transaction this browser session created, the
+        one Odoo keeps for its payment status page, so nobody can read the
+        state of another shopper's payment. It never changes the transaction:
+        the return route and the webhook settle it."""
+        tx = (
+            request.env["payment.transaction"]
+            .sudo()
+            .browse(request.session.get(PaymentPostProcessing.MONITORED_TX_ID_KEY))
+            .exists()
+        )
+        if not tx or tx.reference != reference or not tx.xpay_session_id:
+            return {"verdict": lifecycle.UNKNOWN}
+        try:
+            session = tx.provider_id._xpay_client().get_checkout_session(
+                tx.xpay_session_id, shopper_facing=True
+            )
+        except XPayApiError as exc:
+            # Nothing is known, and nothing known must never read as safe to
+            # charge again.
+            log(_logger, "error", "outcome.unreadable", tx_reference=tx.reference, code=exc.code)
+            return {"verdict": lifecycle.UNKNOWN}
+
+        verdict = lifecycle.outcome_verdict(session)
+        if verdict == lifecycle.UNKNOWN:
+            # Whether a charge is still settling is what an undecided answer
+            # turns on; without it an open, unpaid session that still answers
+            # unknown reads like a fault.
+            in_flight = lifecycle.attempt_in_flight(session)
+            log(
+                _logger,
+                "info",
+                "outcome.undecided",
+                tx_reference=tx.reference,
+                payment_status=session.get("paymentStatus") or "",
+                status=session.get("status") or "",
+                in_flight="unreadable" if in_flight is None else ("yes" if in_flight else "no"),
+            )
+        return {"verdict": verdict}
 
     @http.route(
         "/payment/xpay/webhook/<int:provider_id>",

@@ -105,6 +105,68 @@
                         />
                     </div>
                 </group>
+                <group
+                    name="xpay_apple_pay"
+                    string="Apple Pay"
+                    groups="base.group_system"
+                    invisible="code != 'xpay' or not xpay_apple_pay_offered"
+                >
+                    <field name="xpay_apple_pay_offered" invisible="1"/>
+                    <field name="xpay_apple_pay_setup_complete" invisible="1"/>
+                    <field name="xpay_apple_pay_active" invisible="1"/>
+                    <field name="xpay_apple_pay_domain_filename" invisible="1"/>
+                    <div
+                        colspan="2"
+                        name="xpay_apple_pay_intro"
+                        class="text-muted"
+                        invisible="xpay_apple_pay_setup_complete"
+                    >
+                        Apple Pay needs a one-time setup before you can turn it on.
+                        <field
+                            name="xpay_apple_pay_guide_url"
+                            widget="url"
+                            text="Read the setup guide"
+                            nolabel="1"
+                        />
+                    </div>
+                    <div
+                        colspan="2"
+                        name="xpay_apple_pay_hidden"
+                        class="text-muted"
+                        invisible="not xpay_apple_pay_active or xpay_apple_pay_setup_complete"
+                    >
+                        Apple Pay is on but hidden at checkout until setup is complete.
+                    </div>
+                    <field name="xpay_apple_pay_dashboard_status" string="XPay dashboard setup" readonly="1"/>
+                    <field name="xpay_apple_pay_domain_status" string="Domain verification file" readonly="1"/>
+                    <div colspan="2" name="xpay_apple_pay_served_at">
+                        Upload the domain verification file from your Apple Developer account. The module serves it at:
+                        <field
+                            name="xpay_apple_pay_domain_url"
+                            nolabel="1"
+                            invisible="not xpay_apple_pay_domain_url"
+                        />
+                    </div>
+                    <label
+                        for="xpay_apple_pay_domain_file"
+                        string="Upload the file"
+                        invisible="xpay_apple_pay_domain_file"
+                    />
+                    <label
+                        for="xpay_apple_pay_domain_file"
+                        string="Replace the uploaded file"
+                        invisible="not xpay_apple_pay_domain_file"
+                    />
+                    <field
+                        name="xpay_apple_pay_domain_file"
+                        filename="xpay_apple_pay_domain_filename"
+                        options="{'accepted_file_extensions': '.txt,text/plain'}"
+                        nolabel="1"
+                    />
+                    <div colspan="2" name="xpay_apple_pay_recheck" class="text-muted">
+                        Click Refresh account to save your changes and check the setup again.
+                    </div>
+                </group>
             </group>
         </field>
     </record>

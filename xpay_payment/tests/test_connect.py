@@ -1,14 +1,14 @@
 from datetime import timedelta
 from urllib.parse import parse_qs, urlsplit
 
-from odoo import api, fields
+from odoo import Command, api, fields
 from odoo.exceptions import UserError, ValidationError
 from odoo.tests import tagged
 
 from ..services import checkout_service, connect_errors, connect_service
 from ..xpay import connect
 from ..xpay.errors import XPayTransportError
-from .common import XPayCommon
+from .common import XPayCommon, account_fixture, build
 
 
 @tagged("post_install", "-at_install")
@@ -459,6 +459,79 @@ class TestConnect(XPayCommon):
         connect_service.complete(self.provider, "test", "auth_code_1", "verifier_1", "client_1")
 
         self.assertTrue(self._snapshot()["connected_at"])
+
+    def test_complete_with_an_account_offering_apple_pay_links_it_and_leaves_it_inactive(self):
+        apple_pay = self.env.ref("xpay_payment.payment_method_apple_pay")
+        fawry = self.env.ref("xpay_payment.payment_method_fawry")
+        (apple_pay + fawry).active = False
+        # `active_test=False`: in the default context Odoo's many2many write ignores an
+        # archived link.
+        self.provider.with_context(active_test=False).write(
+            {"payment_method_ids": [Command.unlink(apple_pay.id), Command.unlink(fawry.id)]}
+        )
+        self.provider.invalidate_recordset(["payment_method_ids"])
+        self.assertNotIn(
+            apple_pay, self.provider.with_context(active_test=False).payment_method_ids
+        )
+
+        transport = self._use_transport()
+        transport.queue(200, self.make_token_response(plane="test"))
+        transport.queue(
+            200,
+            account_fixture(
+                supportedCurrencies=[
+                    build(
+                        "AccountSupportedCurrency",
+                        code="EGP",
+                        decimals=2,
+                        paymentMethodTypes=["card", "fawry", "apple_pay"],
+                    )
+                ],
+                wallets=[build("AccountWallet", type="apple_pay", websiteReady=True)],
+            ),
+        )
+        transport.queue(200, self.make_webhook_endpoint(endpoint_id="we_new", secret="whsec_new"))
+        transport.queue(200, {"data": []})
+
+        connect_service.complete(self.provider, "test", "auth_code_1", "verifier_1", "client_1")
+
+        linked = self.provider.with_context(active_test=False).payment_method_ids
+        self.assertIn(apple_pay, linked)
+        self.assertIn(fawry, linked)
+        (apple_pay + fawry).invalidate_recordset()
+        self.assertTrue(fawry.active)
+        self.assertFalse(apple_pay.active)
+
+    def test_complete_with_a_card_only_account_unlinks_apple_pay(self):
+        apple_pay = self.env.ref("xpay_payment.payment_method_apple_pay")
+        # Linked and switched off, as a new install leaves it.
+        apple_pay.active = False
+        self.provider.write({"payment_method_ids": [Command.link(apple_pay.id)]})
+
+        transport = self._use_transport()
+        transport.queue(200, self.make_token_response(plane="test"))
+        transport.queue(
+            200,
+            account_fixture(
+                supportedCurrencies=[
+                    build(
+                        "AccountSupportedCurrency",
+                        code="EGP",
+                        decimals=2,
+                        paymentMethodTypes=["card"],
+                    )
+                ]
+            ),
+        )
+        transport.queue(200, self.make_webhook_endpoint(endpoint_id="we_new", secret="whsec_new"))
+        transport.queue(200, {"data": []})
+
+        connect_service.complete(self.provider, "test", "auth_code_1", "verifier_1", "client_1")
+
+        # The write leaves the links it computed in the cache; read what the database holds.
+        self.provider.invalidate_recordset(["payment_method_ids"])
+        linked = self.provider.with_context(active_test=False).payment_method_ids
+        self.assertEqual(set(linked.mapped("code")), {"card"})
 
     def test_complete_same_plane_permission_missing_keeps_the_new_key_and_flags_incomplete(self):
         transport = self._use_transport()

@@ -18,6 +18,7 @@ AWAITING = "awaiting"
 EXPIRED = "expired"
 FAILED = "failed"
 UNKNOWN = "unknown"
+UNPAID = "unpaid"
 
 
 def verdict(session: dict, event_type: str | None = None) -> str:
@@ -46,6 +47,49 @@ def verdict(session: dict, event_type: str | None = None) -> str:
         return AWAITING
 
     return UNKNOWN
+
+
+def outcome_verdict(session: dict) -> str:
+    """Whether a shopper whose confirmation did not come back as a success
+    may be offered the Pay button again, read from a fresh copy of the
+    session.
+
+    `PAID` when the session is paid. `UNPAID` only when XPay is certain no
+    money moved and the session can still be paid: open, unpaid, not
+    expired, and no charge of its payment intent still settling. It is the
+    only answer that allows a retry. `UNKNOWN` for everything else. A
+    session reads open and unpaid until a charge succeeds, so only the
+    charges can tell a payment still at the bank from one nobody attempted,
+    and a payload that cannot be read that far is never a retry.
+    """
+    payment_status = session.get("paymentStatus")
+    if payment_status == "paid":
+        return PAID
+    if payment_status != "unpaid" or session.get("status") != "open" or session.get("isExpired"):
+        return UNKNOWN
+    return UNPAID if attempt_in_flight(session) is False else UNKNOWN
+
+
+def attempt_in_flight(session: dict) -> bool | None:
+    """True when a charge of the session's payment intent is still
+    `PENDING`, False when none is (a `null` payment intent has no charges),
+    None when the payload cannot say: no `paymentIntent` key, an intent
+    without its `charges`, or a charge without a status."""
+    if "paymentIntent" not in session:
+        return None
+    intent = session["paymentIntent"]
+    if intent is None:
+        return False
+    charges = intent.get("charges")
+    if charges is None:
+        return None
+    for charge in charges:
+        status = charge.get("status")
+        if status is None:
+            return None
+        if status == "PENDING":
+            return True
+    return False
 
 
 CURRENT = "current"

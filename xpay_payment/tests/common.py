@@ -41,6 +41,11 @@ def _openapi_path():
     return Path(__file__).resolve().parent / "fixtures" / "openapi.json"
 
 
+APPLE_PAY_DOMAIN_FETCH = (
+    "odoo.addons.xpay_payment.models.payment_provider.PaymentProvider._xpay_apple_pay_domain_fetch"
+)
+
+
 _spec = None
 _resolved_schemas = {}
 
@@ -215,6 +220,10 @@ class XPayCommon(PaymentCommon):
         # base (the platform rejects http outright); the dev/test base URL
         # is plain http, so every test overrides it here.
         cls.env["ir.config_parameter"].sudo().set_param("web.base.url", "https://xpay-test.example")
+        # The Apple Pay domain check requests the store's own public address;
+        # no test reaches it. It answers as unreachable unless a test scripts
+        # it with `_fake_apple_pay_domain_fetch`.
+        cls.startClassPatcher(patch(APPLE_PAY_DOMAIN_FETCH, lambda _self, url: None))
 
         cls.currency_egp = cls._enable_currency("EGP")
         cls.currency_kwd = cls._enable_currency("KWD")
@@ -267,6 +276,19 @@ class XPayCommon(PaymentCommon):
         )
         self.startPatcher(patcher)
         return transport
+
+    def _fake_apple_pay_domain_fetch(self, answer):
+        """Script the Apple Pay domain check's request: every fetch answers
+        `answer`, a `(status, body)` pair or None for an unreachable address.
+        Returns the list of requested URLs."""
+        requested = []
+
+        def fetch(_self, url):
+            requested.append(url)
+            return answer
+
+        self.startPatcher(patch(APPLE_PAY_DOMAIN_FETCH, fetch))
+        return requested
 
     def _snapshot(self):
         self.provider.invalidate_recordset()

@@ -29,6 +29,10 @@ XPAY_METHODS: tuple[str, ...] = (
     "cash_on_delivery",
 )
 
+# Wallet methods. A wallet takes payments only once the merchant has
+# finished its setup, so a wallet is never switched on by default.
+WALLETS: tuple[str, ...] = ("apple_pay",)
+
 # cash_on_delivery has no XPay-processed wire flow, so it carries no mapping
 # here — Odoo's own COD payment provider owns that method.
 TO_ODOO: dict[str, str] = {

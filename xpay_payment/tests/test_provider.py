@@ -1,14 +1,17 @@
+import importlib.util
 import json
 import re
 from datetime import timedelta
 
+from odoo import Command
 from odoo.addons.payment.tests.http_common import PaymentHttpCommon
 from odoo.exceptions import UserError
 from odoo.fields import Datetime
 from odoo.tests import tagged
+from odoo.tools import file_path
 
 from ..xpay import hosts
-from .common import XPayCommon
+from .common import XPayCommon, account_fixture, build
 
 
 @tagged("post_install", "-at_install")
@@ -28,6 +31,28 @@ class TestProvider(XPayCommon):
 
     def test_default_payment_method_codes_from_account(self):
         codes = self.provider._get_default_payment_method_codes()
+        self.assertEqual(codes, {"card", "valu", "fawry"})
+
+    def test_default_payment_method_codes_leave_out_wallets(self):
+        # A ready dashboard still does not switch a wallet on.
+        self.provider._xpay_snapshot_update(
+            {
+                "account": account_fixture(
+                    supportedCurrencies=[
+                        build(
+                            "AccountSupportedCurrency",
+                            code="EGP",
+                            decimals=2,
+                            paymentMethodTypes=["card", "valu", "fawry", "apple_pay"],
+                        )
+                    ],
+                    wallets=[build("AccountWallet", type="apple_pay", websiteReady=True)],
+                )
+            }
+        )
+
+        codes = self.provider._get_default_payment_method_codes()
+
         self.assertEqual(codes, {"card", "valu", "fawry"})
 
     def test_inline_form_values_minor_amount_exact_for_egp(self):
@@ -64,6 +89,12 @@ class TestProvider(XPayCommon):
     def test_inline_form_values_payment_method_types_intersect_account(self):
         raw = self.provider._xpay_inline_form_values(750.00, self.currency_egp, "fawry", "en_US")
         self.assertEqual(json.loads(raw)["payment_method_types"], ["fawry"])
+
+    def test_inline_form_values_carry_the_wallet_types(self):
+        raw = self.provider._xpay_inline_form_values(750.00, self.currency_egp, "card", "en_US")
+        values = json.loads(raw)
+        self.assertEqual(values["wallet_types"], ["apple_pay"])
+        self.assertFalse(set(values["payment_method_types"]) & set(values["wallet_types"]))
 
     def test_inline_form_values_publishable_key_never_the_restricted_key(self):
         raw = self.provider._xpay_inline_form_values(750.00, self.currency_egp, "card", "en_US")
@@ -212,6 +243,131 @@ class TestProvider(XPayCommon):
         self.assertFalse(tabby.active)
         self.assertNotIn("tabby", self.provider.payment_method_ids.mapped("code"))
 
+    def test_action_refresh_account_confirms_and_reloads_the_form(self):
+        transport = self._use_transport()
+        transport.queue(200, account_fixture())
+
+        action = self.provider.action_xpay_refresh_account()
+
+        self.assertEqual(
+            action,
+            {
+                "type": "ir.actions.client",
+                "tag": "display_notification",
+                "params": {
+                    "type": "success",
+                    "message": "Account details refreshed.",
+                    "next": {"type": "ir.actions.client", "tag": "soft_reload"},
+                },
+            },
+        )
+
+    def test_action_refresh_account_reports_a_failed_read_and_changes_nothing(self):
+        # A cached account that offers Apple Pay, so a domain check would run.
+        self.provider._xpay_snapshot_update(
+            {
+                "account": account_fixture(
+                    supportedCurrencies=[
+                        build(
+                            "AccountSupportedCurrency",
+                            code="EGP",
+                            decimals=2,
+                            paymentMethodTypes=["card", "apple_pay"],
+                        )
+                    ]
+                )
+            }
+        )
+        requested = self._fake_apple_pay_domain_fetch((200, "unused"))
+        transport = self._use_transport()
+        transport.queue(
+            500,
+            build(
+                "ApiErrorResponse",
+                error=build(
+                    "ApiErrorBody", type="api_error", code="internal_error", message="boom"
+                ),
+            ),
+        )
+
+        with self.assertRaises(UserError) as caught:
+            self.provider.action_xpay_refresh_account()
+
+        self.assertEqual(
+            caught.exception.args[0], "Could not read your XPay account. Please try again."
+        )
+        self.assertEqual(len(transport.calls), 1)
+        # The store's own address was never requested.
+        self.assertEqual(requested, [])
+
+    def test_action_refresh_account_links_apple_pay_and_leaves_it_inactive(self):
+        apple_pay = self.env.ref("xpay_payment.payment_method_apple_pay")
+        fawry = self.env.ref("xpay_payment.payment_method_fawry")
+        # The class setup links and activates Fawry; undo that, so the
+        # refresh is what links and activates it again. `active_test=False`:
+        # in the default context Odoo's many2many write ignores an archived
+        # link.
+        (apple_pay + fawry).active = False
+        self.provider.with_context(active_test=False).write(
+            {"payment_method_ids": [Command.unlink(apple_pay.id), Command.unlink(fawry.id)]}
+        )
+        self.provider.invalidate_recordset(["payment_method_ids"])
+        self.assertNotIn(
+            apple_pay, self.provider.with_context(active_test=False).payment_method_ids
+        )
+
+        transport = self._use_transport()
+        transport.queue(
+            200,
+            account_fixture(
+                supportedCurrencies=[
+                    build(
+                        "AccountSupportedCurrency",
+                        code="EGP",
+                        decimals=2,
+                        paymentMethodTypes=["card", "fawry", "apple_pay"],
+                    )
+                ],
+                wallets=[build("AccountWallet", type="apple_pay", websiteReady=True)],
+            ),
+        )
+
+        self.provider.action_xpay_refresh_account()
+
+        linked = self.provider.with_context(active_test=False).payment_method_ids
+        self.assertIn(apple_pay, linked)
+        self.assertIn(fawry, linked)
+        (apple_pay + fawry).invalidate_recordset()
+        self.assertTrue(fawry.active)
+        self.assertFalse(apple_pay.active)
+
+    def test_action_refresh_account_unlinks_the_methods_the_account_no_longer_lists(self):
+        apple_pay = self.env.ref("xpay_payment.payment_method_apple_pay")
+        # Linked and switched off, as a new install leaves it.
+        apple_pay.active = False
+        self.provider.write({"payment_method_ids": [Command.link(apple_pay.id)]})
+        transport = self._use_transport()
+        transport.queue(
+            200,
+            account_fixture(
+                supportedCurrencies=[
+                    build(
+                        "AccountSupportedCurrency",
+                        code="EGP",
+                        decimals=2,
+                        paymentMethodTypes=["card"],
+                    )
+                ]
+            ),
+        )
+
+        self.provider.action_xpay_refresh_account()
+
+        # The write leaves the links it computed in the cache; read what the database holds.
+        self.provider.invalidate_recordset(["payment_method_ids"])
+        linked = self.provider.with_context(active_test=False).payment_method_ids
+        self.assertEqual(set(linked.mapped("code")), {"card"})
+
     def test_currency_gate_is_not_touched_by_the_passive_cache_refresh(self):
         # A merchant may narrow the list by hand; the two-hourly refresh a
         # shopper triggers must not overwrite it. Only Connect and the
@@ -224,6 +380,60 @@ class TestProvider(XPayCommon):
         self.provider._xpay_account()
 
         self.assertEqual(set(self.provider.available_currency_ids.mapped("name")), {"EGP"})
+
+    # -- Upgrade to 1.2.0 ------------------------------------------------------
+
+    def test_upgrade_script_links_apple_pay_only_where_the_cached_account_lists_it(self):
+        apple_pay = self.env.ref("xpay_payment.payment_method_apple_pay")
+        apple_pay.active = False
+        listed = account_fixture(
+            supportedCurrencies=[
+                build(
+                    "AccountSupportedCurrency",
+                    code="EGP",
+                    decimals=2,
+                    paymentMethodTypes=["card", "apple_pay"],
+                )
+            ],
+            wallets=[build("AccountWallet", type="apple_pay", websiteReady=False)],
+        )
+        # Dashboard setup is not finished here; the link does not depend on it.
+        self.provider._xpay_snapshot_update({"account": listed})
+        # Stale, so a read through `_xpay_account()` would call the API.
+        self._age_the_cache()
+        transport = self._use_transport()
+
+        unlisted = self.env["payment.provider"].create(
+            {
+                "name": "XPay unlisted",
+                "code": "xpay",
+                "xpay_account_json": {"account": account_fixture()},
+            }
+        )
+        never_connected = self.env["payment.provider"].create(
+            {"name": "XPay never connected", "code": "xpay"}
+        )
+        other = self.env["payment.provider"].create(
+            {"name": "Other", "code": "none", "xpay_account_json": {"account": listed}}
+        )
+        providers = self.provider + unlisted + never_connected + other
+        providers.write({"payment_method_ids": [Command.unlink(apple_pay.id)]})
+
+        spec = importlib.util.spec_from_file_location(
+            "xpay_payment_post_migrate_1_2_0",
+            file_path("xpay_payment/migrations/1.2.0/post-migrate.py"),
+        )
+        script = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(script)
+        script.migrate(self.env.cr, "1.1.1")
+
+        providers.invalidate_recordset()
+        apple_pay.invalidate_recordset()
+        self.assertIn(apple_pay, self.provider.with_context(active_test=False).payment_method_ids)
+        for provider in (unlisted, never_connected, other):
+            self.assertNotIn(apple_pay, provider.with_context(active_test=False).payment_method_ids)
+        self.assertFalse(apple_pay.active)
+        self.assertEqual(transport.calls, [])
 
 
 @tagged("post_install", "-at_install")

@@ -1,13 +1,15 @@
+import base64
 import json
 from datetime import timedelta
 from urllib.parse import urlsplit
 
+import requests
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.http import request
 from odoo.tools.misc import format_datetime
 
-from ..services import connect_errors, connect_service, webhook_configurator
+from ..services import apple_pay_domain, connect_errors, connect_service, webhook_configurator
 from ..services.logging import get_logger, log
 from ..xpay import hosts, methods, money
 from ..xpay.api_client import RequestsTransport, XPayApiClient
@@ -17,6 +19,7 @@ _logger = get_logger(__name__)
 
 _PLANES = ("test", "live")
 _ACCOUNT_CACHE_MAX_AGE = timedelta(hours=2)
+_APPLE_PAY_GUIDE_URL = "https://docs.xpay.app/{lang}/plugins/odoo#apple-pay"
 _WEBHOOK_RECONFIGURE_COOLDOWN = timedelta(seconds=60)
 
 
@@ -32,8 +35,10 @@ class PaymentProvider(models.Model):
     webhook secret, and `xpay_account_json`, a flat snapshot of everything
     Connect learned (merchant, the `GET /account` body, the webhook
     endpoint and its health). Everything the form shows is computed from
-    it and never stored. The OAuth client registration is per site, not
-    per provider, and lives in `ir.config_parameter`.
+    it and never stored. Two more hold the merchant's Apple Pay domain
+    verification file and its name, which the module serves at Apple's
+    path. The OAuth client registration is per site, not per provider,
+    and lives in `ir.config_parameter`.
     """
 
     _inherit = "payment.provider"
@@ -44,6 +49,17 @@ class PaymentProvider(models.Model):
     xpay_restricted_key = fields.Char(groups="base.group_system", copy=False)
     xpay_webhook_secret = fields.Char(groups="base.group_system", copy=False)
     xpay_account_json = fields.Json(groups="base.group_system", copy=False)
+    # Apple's domain verification file, uploaded by the merchant and served
+    # at Apple's path. Kept in the provider's own row, like Odoo's own SSL
+    # certificate upload on mail servers: a small file only administrators
+    # handle.
+    xpay_apple_pay_domain_file = fields.Binary(
+        string="Domain verification file",
+        groups="base.group_system",
+        attachment=False,
+        copy=False,
+    )
+    xpay_apple_pay_domain_filename = fields.Char(groups="base.group_system", copy=False)
 
     xpay_is_connected = fields.Boolean(compute="_compute_xpay_status")
     xpay_plane = fields.Selection(
@@ -60,6 +76,15 @@ class PaymentProvider(models.Model):
     # provider so it survives a page reload; cleared by the next
     # successful Connect.
     xpay_connect_error = fields.Char(compute="_compute_xpay_status")
+    # Apple Pay's setup, described for the provider form and computed from
+    # the cached snapshot only.
+    xpay_apple_pay_offered = fields.Boolean(compute="_compute_xpay_apple_pay_setup")
+    xpay_apple_pay_setup_complete = fields.Boolean(compute="_compute_xpay_apple_pay_setup")
+    xpay_apple_pay_active = fields.Boolean(compute="_compute_xpay_apple_pay_setup")
+    xpay_apple_pay_dashboard_status = fields.Char(compute="_compute_xpay_apple_pay_setup")
+    xpay_apple_pay_domain_status = fields.Char(compute="_compute_xpay_apple_pay_setup")
+    xpay_apple_pay_domain_url = fields.Char(compute="_compute_xpay_apple_pay_setup")
+    xpay_apple_pay_guide_url = fields.Char(compute="_compute_xpay_apple_pay_setup")
 
     # === Snapshot ==========================================================
     #
@@ -67,7 +92,8 @@ class PaymentProvider(models.Model):
     # other: merchant_id, connected_at, account, fetched_at,
     # webhook_endpoint_id, webhook_op_id, webhook_last_success_at,
     # webhook_last_failure_at, webhook_last_failure_reason,
-    # webhook_reconfigured_at. Datetimes are stored as Odoo's string form.
+    # webhook_reconfigured_at, apple_pay_domain_check. Datetimes are stored
+    # as Odoo's string form.
 
     def _xpay_snapshot(self):
         self.ensure_one()
@@ -171,6 +197,51 @@ class PaymentProvider(models.Model):
             )
         return _("Set up. Waiting for the first event.")
 
+    @api.depends("code", "xpay_account_json")
+    @api.depends_context("lang")
+    def _compute_xpay_apple_pay_setup(self):
+        """The provider form's Apple Pay lines, read from the cached snapshot
+        only: the form computes them on every render, and a refresh here
+        would rewrite the snapshot in the middle of a compute. Refresh
+        account is how the merchant checks again."""
+        for provider in self:
+            if provider.code != "xpay":
+                provider.update(
+                    {
+                        "xpay_apple_pay_offered": False,
+                        "xpay_apple_pay_setup_complete": False,
+                        "xpay_apple_pay_active": False,
+                        "xpay_apple_pay_dashboard_status": False,
+                        "xpay_apple_pay_domain_status": False,
+                        "xpay_apple_pay_domain_url": False,
+                        "xpay_apple_pay_guide_url": False,
+                    }
+                )
+                continue
+            account = provider._xpay_snapshot().get("account") or {}
+            dashboard = provider._xpay_wallet_dashboard_ready("apple_pay", refresh=False)
+            try:
+                host = provider._xpay_base_host()
+            except UserError:
+                host, domain = None, False
+            else:
+                domain = provider._xpay_apple_pay_domain_found(host)
+            provider.xpay_apple_pay_offered = (
+                "apple_pay" in provider._xpay_method_codes_from_account(account)
+            )
+            provider.xpay_apple_pay_setup_complete = dashboard and domain
+            provider.xpay_apple_pay_active = provider.env.ref(
+                "xpay_payment.payment_method_apple_pay"
+            ).active
+            provider.xpay_apple_pay_dashboard_status = (
+                _("Complete") if dashboard else _("Not complete")
+            )
+            provider.xpay_apple_pay_domain_status = _("Found") if domain else _("Not found")
+            provider.xpay_apple_pay_domain_url = apple_pay_domain.url(host) if host else False
+            provider.xpay_apple_pay_guide_url = _APPLE_PAY_GUIDE_URL.format(
+                lang="ar" if (provider.env.lang or "").startswith("ar") else "en"
+            )
+
     @api.constrains("state", "xpay_restricted_key")
     def _check_xpay_state_matches_connection(self):
         for provider in self.filtered(lambda p: p.code == "xpay" and p.state != "disabled"):
@@ -192,9 +263,38 @@ class PaymentProvider(models.Model):
                     )
                 )
 
+    @api.constrains("xpay_apple_pay_domain_file")
+    def _check_xpay_apple_pay_domain_file(self):
+        for provider in self.filtered("xpay_apple_pay_domain_file"):
+            # With `bin_size` in the writer's context, Odoo answers a binary column with its
+            # size as text instead of its content.
+            content = base64.b64decode(
+                provider.with_context(bin_size=False).xpay_apple_pay_domain_file
+            )
+            if not apple_pay_domain.is_valid_upload(content):
+                raise ValidationError(
+                    _(
+                        "That file is not an Apple Pay domain verification file. Download it"
+                        " again from your Apple Developer account and upload it unchanged."
+                    )
+                )
+
     def _xpay_transport(self):
         """The single seam tests patch to fake the XPay API."""
         return RequestsTransport()
+
+    def _xpay_apple_pay_domain_fetch(self, url):
+        """The single seam tests patch to fake the Apple Pay domain check's
+        request: `(status, body)`, or None when the address cannot be reached.
+        Apple requires the file over HTTPS without redirects, so none is
+        followed."""
+        try:
+            response = requests.get(
+                url, timeout=apple_pay_domain.FETCH_TIMEOUT, allow_redirects=False
+            )
+        except requests.RequestException:
+            return None
+        return response.status_code, response.text
 
     def _xpay_api_base(self):
         """The merchant API's base URL: an `ir.config_parameter` override
@@ -273,15 +373,18 @@ class PaymentProvider(models.Model):
         costs one bounded-timeout request per cache window, never one per
         shopper-facing render. On failure the stale
         cached copy is kept and the failure is only logged — a passive
-        refresh must never block a shopper or a page render."""
+        refresh must never block a shopper or a page render. Returns whether
+        the account was read, so the merchant's own Refresh account can say
+        when it was not."""
         self.ensure_one()
         self._xpay_snapshot_update({"fetched_at": fields.Datetime.to_string(fields.Datetime.now())})
         try:
             account = self._xpay_client().get_account(shopper_facing=True)
         except XPayApiError as exc:
             log(_logger, "error", "account.refresh_failed", plane=self._xpay_plane(), code=exc.code)
-            return
+            return False
         self._xpay_snapshot_update({"account": account})
+        return True
 
     def _get_supported_currencies(self):
         self.ensure_one()
@@ -305,7 +408,11 @@ class PaymentProvider(models.Model):
         self.ensure_one()
         if self.code != "xpay":
             return super()._get_default_payment_method_codes()
-        return self._xpay_method_codes_from_account(self._xpay_account())
+        # A wallet takes payments only once the merchant has finished its
+        # setup, so it is never switched on by default, even when the account
+        # offers it. It is still linked, so the merchant can switch it on.
+        codes = self._xpay_method_codes_from_account(self._xpay_account())
+        return codes - set(methods.odoo_codes_for(methods.WALLETS))
 
     @staticmethod
     def _xpay_method_codes_from_account(account):
@@ -337,7 +444,13 @@ class PaymentProvider(models.Model):
     def _xpay_inline_form_values(self, amount, currency, payment_method_code, locale):
         """JSON string the JS reads from the inline form container's data
         attribute. Odoo's float `amount` is converted exactly once here,
-        through `currency.round` then the money module's strict parser."""
+        through `currency.round` then the money module's strict parser.
+        `wallet_types` names the wire types whose submission holds the
+        shopper's approval before any transaction exists.
+        `currency_decimals` is the exponent the money module converts the
+        currency with, so the browser turns the amount Odoo's transaction
+        route will post into the same minor units the session is created
+        for."""
         self.ensure_one()
 
         rounded = currency.round(amount)
@@ -345,7 +458,9 @@ class PaymentProvider(models.Model):
 
         currency_code = currency.name.upper()
         enabled_types = self._xpay_enabled_wire_types(currency)
-        wire_types = [t for t in methods.wire_types_for(payment_method_code) if t in enabled_types]
+        wire_types = self._xpay_offerable_wire_types(
+            [t for t in methods.wire_types_for(payment_method_code) if t in enabled_types]
+        )
 
         lang = locale or ""
         return json.dumps(
@@ -354,7 +469,9 @@ class PaymentProvider(models.Model):
                 "mode": "payment",
                 "minor_amount": minor_amount,
                 "currency": currency_code,
+                "currency_decimals": money.decimals(currency_code),
                 "payment_method_types": wire_types,
+                "wallet_types": list(methods.WALLETS),
                 "locale": "ar" if lang.startswith("ar") else "en",
             }
         )
@@ -384,6 +501,86 @@ class PaymentProvider(models.Model):
                 )
             )
         return base
+
+    # === Wallet readiness =================================================
+
+    def _xpay_wallet_dashboard_ready(self, wire_type, *, refresh=True):
+        """Whether the merchant finished the wallet's website setup in the
+        XPay dashboard, as the account reports it. Never while a
+        reconnect's setup is unfinished: the cached account may still be
+        the previous key's. An account that lists no entry for the wallet
+        is not ready; the account body is replaced on every refresh, so an
+        earlier answer never lingers. Checkout reads through
+        `_xpay_account()`, which refreshes a stale cache first; admin
+        screens pass `refresh=False` and read the cached body as it is, so
+        rendering one never calls XPay."""
+        self.ensure_one()
+        if self._xpay_setup_incomplete_step():
+            return False
+        account = self._xpay_account() if refresh else (self._xpay_snapshot().get("account") or {})
+        return any(
+            isinstance(entry, dict)
+            and entry.get("type") == wire_type
+            and entry.get("websiteReady") is True
+            for entry in account.get("wallets", []) or []
+        )
+
+    def _xpay_apple_pay_domain_found(self, host):
+        """Whether the last domain check found Apple's domain verification
+        file at `host`. A check made for another host does not count:
+        Apple verifies each domain on its own."""
+        self.ensure_one()
+        check = self._xpay_snapshot().get("apple_pay_domain_check") or {}
+        return check.get("found") is True and check.get("host") == host
+
+    def _xpay_wallet_ready(self, wire_type, *, refresh=True):
+        """Whether a wallet can run on this store: its dashboard setup is
+        complete and, for Apple Pay, the last domain check found Apple's
+        file at the store's own host. A base URL that is not https has no
+        host Apple can verify, so Apple Pay is not ready there."""
+        self.ensure_one()
+        if not self._xpay_wallet_dashboard_ready(wire_type, refresh=refresh):
+            return False
+        if wire_type != "apple_pay":
+            return True
+        try:
+            host = self._xpay_base_host()
+        except UserError:
+            return False
+        return self._xpay_apple_pay_domain_found(host)
+
+    def _xpay_offerable_wire_types(self, wire_types):
+        """`wire_types` in order, without the wallets that are not ready.
+        Every other method type passes untouched."""
+        self.ensure_one()
+        return [t for t in wire_types if t not in methods.WALLETS or self._xpay_wallet_ready(t)]
+
+    def _xpay_base_host(self):
+        """The host name of the site's base URL, lowercased and without a
+        port: the domain Apple verifies, which the domain check fetches and
+        the settings describe. Raises `_xpay_base_url`'s error when the
+        base URL is not https."""
+        self.ensure_one()
+        return urlsplit(self._xpay_base_url()).hostname
+
+    # === Apple Pay domain file ============================================
+
+    def _xpay_maybe_check_apple_pay_domain(self):
+        """Check Apple's domain verification file at the store's own address
+        when the cached account offers Apple Pay. Refresh account only: the
+        check requests the store's own address, which no shopper-facing
+        render should wait on. A base URL that is not https leaves no address
+        Apple could verify: nothing is fetched and the earlier result is kept,
+        which counts only for the host it was found on."""
+        self.ensure_one()
+        account = self._xpay_snapshot().get("account") or {}
+        if "apple_pay" not in self._xpay_method_codes_from_account(account):
+            return
+        try:
+            host = self._xpay_base_host()
+        except UserError:
+            return
+        apple_pay_domain.check(self, host, apple_pay_domain.uploaded_text(self))
 
     # === Connect actions ==================================================
 
@@ -434,12 +631,24 @@ class PaymentProvider(models.Model):
     # === Admin maintenance actions ========================================
 
     def action_xpay_refresh_account(self):
-        """Force the account cache refresh and re-derive the payment
-        methods and the currencies from the freshly read account."""
+        """Force the account cache refresh, re-derive the payment methods and
+        the currencies from the freshly read account, and re-check the Apple
+        Pay domain file. A failed read changes nothing and says so; a
+        successful one is confirmed before the form reloads."""
         self.ensure_one()
-        self._xpay_refresh_account()
+        if not self._xpay_refresh_account():
+            raise UserError(_("Could not read your XPay account. Please try again."))
         self._xpay_apply_account_capabilities()
-        return {"type": "ir.actions.client", "tag": "soft_reload"}
+        self._xpay_maybe_check_apple_pay_domain()
+        return {
+            "type": "ir.actions.client",
+            "tag": "display_notification",
+            "params": {
+                "type": "success",
+                "message": _("Account details refreshed."),
+                "next": {"type": "ir.actions.client", "tag": "soft_reload"},
+            },
+        }
 
     def _xpay_apply_account_capabilities(self):
         """Re-derive what Odoo gates on from the cached account: the
@@ -464,7 +673,11 @@ class PaymentProvider(models.Model):
             .with_context(active_test=False)
             .search([("code", "in", codes)])
         )
-        self.payment_method_ids = [(6, 0, method_ids.ids)]
+        # And on the write: Odoo's many2many write reads the current links in the
+        # writer's context, where archived methods are hidden, so in the default
+        # context `(6, 0, ids)` never unlinks an archived method the account no
+        # longer lists (Apple Pay ships archived, linked from install).
+        self.with_context(active_test=False).payment_method_ids = [(6, 0, method_ids.ids)]
         # Odoo itself un-archives a provider's methods only inside `write()`,
         # on a disabled -> enabled/test transition (`_activate_default_pms`).
         # Refresh account and Connect change the method list without going
@@ -518,6 +731,8 @@ class PaymentProvider(models.Model):
                 "xpay_restricted_key": False,
                 "xpay_webhook_secret": False,
                 "xpay_account_json": False,
+                "xpay_apple_pay_domain_file": False,
+                "xpay_apple_pay_domain_filename": False,
             }
         )
         return values

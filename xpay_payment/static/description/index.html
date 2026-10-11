@@ -28,10 +28,22 @@
       <h2 style="font-size: 24px; margin: 0 0 12px 0;">Payment methods and currencies</h2>
       <p style="font-size: 16px; color: #4a5164; line-height: 1.6;">
         The payment methods and currencies XPay offers at your checkout come straight from your XPay
-        account: cards in every currency your account accepts, and in EGP the local methods your
-        account has enabled, such as Fawry, ValU, InstaPay and mobile wallets. They are read when you
-        connect and again whenever you click <strong>Refresh account</strong>, so your Odoo checkout
-        matches what your XPay account supports.
+        account: cards in every currency your account accepts, Apple Pay where your account offers
+        it, and in EGP the local methods your account has enabled, such as Fawry, ValU, InstaPay and
+        mobile wallets. They are read when you connect and again whenever you click
+        <strong>Refresh account</strong>, so your Odoo checkout matches what your XPay account supports.
+      </p>
+    </div>
+
+    <div style="margin-bottom: 36px;">
+      <h2 style="font-size: 24px; margin: 0 0 12px 0;">Apple Pay with a guided setup</h2>
+      <p style="font-size: 16px; color: #4a5164; line-height: 1.6;">
+        When your XPay account offers Apple Pay, the provider form shows its setup status and serves
+        Apple's domain verification file for you. Add your Apple certificates in your XPay dashboard,
+        upload the file Apple gives you, and switch Apple Pay on once both steps show as done. Apple
+        Pay stays off until then. Availability also depends on the shopper's device and browser.
+        Full guide:
+        <a href="https://docs.xpay.app/en/plugins/odoo#apple-pay" style="color: #413df6;">docs.xpay.app/en/plugins/odoo#apple-pay</a>.
       </p>
     </div>
 
@@ -60,6 +72,15 @@
         </td>
       </tr>
     </table>
+
+    <div style="margin-bottom: 36px;">
+      <h2 style="font-size: 24px; margin: 0 0 12px 0;">In English and Arabic</h2>
+      <p style="font-size: 16px; color: #4a5164; line-height: 1.6;">
+        The provider form and the module's messages come in English and Arabic, and the XPay payment
+        fields follow the shopper's language. Add Arabic in Odoo's language settings and the module's
+        Arabic loads with it.
+      </p>
+    </div>
 
     <div style="margin-bottom: 36px;">
       <h2 style="font-size: 24px; margin: 0 0 12px 0;">Requirements</h2>

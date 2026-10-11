@@ -2,15 +2,17 @@
 <odoo noupdate="1">
     <!--
         Odoo 18 does not ship payment.method records for fawry, instapay,
-        aman, valu, sympl, tabby, tamara or mobile_wallet_eg (unlike
-        card/samsung_pay/bank_transfer, which it does), so the module
-        defines all eight under its own ids. image is a required field
-        on payment.method: Fawry and ValU use the brand marks shipped at
-        static/src/img/fawry.png and static/src/img/valu.png; no artwork
-        exists anywhere in the repository for the other six, so they
-        keep the same 1x1 transparent PNG placeholder InstaPay uses
-        rather than a missing image. payment.method has no
-        support_manual_capture field on this series.
+        apple_pay, aman, valu, sympl, tabby, tamara or mobile_wallet_eg
+        (unlike card/samsung_pay/bank_transfer, which it does), so the
+        module defines all nine under its own ids. image is a required
+        field on payment.method: Fawry, ValU and Apple Pay use the brand
+        marks shipped at static/src/img/fawry.png, static/src/img/valu.png
+        and static/src/img/apple_pay.png (Apple's supplied mark, not the
+        different picture Odoo keeps in its payment module); no artwork
+        exists anywhere in the repository for the other six, so they keep
+        the same 1x1 transparent PNG placeholder InstaPay uses rather than
+        a missing image. payment.method has no support_manual_capture
+        field on this series.
     -->
 
     <record id="payment_method_fawry" model="payment.method">
@@ -37,6 +39,17 @@
         <field name="support_refund">partial</field>
         <field name="supported_country_ids" eval="[Command.set([ref('base.eg')])]"/>
         <field name="supported_currency_ids" eval="[Command.set([ref('base.EGP')])]"/>
+    </record>
+
+    <record id="payment_method_apple_pay" model="payment.method">
+        <field name="name">Apple Pay</field>
+        <field name="code">apple_pay</field>
+        <field name="sequence">1000</field>
+        <field name="active">False</field>
+        <field name="image" type="base64" file="xpay_payment/static/src/img/apple_pay.png"/>
+        <field name="support_tokenization">False</field>
+        <field name="support_express_checkout">False</field>
+        <field name="support_refund">partial</field>
     </record>
 
     <record id="payment_method_aman" model="payment.method">
