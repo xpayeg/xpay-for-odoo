@@ -1,12 +1,12 @@
 """Submit a refund request to XPay for a refund (child) transaction.
 
-`POST /refunds`' `amount` is in the charge's PROCESSING currency; the child
-refund transaction's own `amount` is in the order's PRESENTMENT currency.
-The two agree only when the order was priced and processed in the same
-currency; otherwise the presentment mirror recorded on the source
-transaction at payment time (`xpay_presentment_json`) is the only way to
-state the request in the currency the platform expects, and to check its
-answer against something other than our own echoed number.
+`POST /refunds`' `amount` is in the payment's price currency, the currency
+the order was placed in, which is the child refund transaction's own
+currency. When the card was charged in another currency, XPay converts what
+goes back to the card at the rate the payment was taken at, so partial
+refunds add up exactly and the last one returns exactly what is left. This
+module states and checks every refund in the order's own currency and
+converts nothing.
 """
 
 from odoo import _
@@ -85,7 +85,6 @@ def submit_refund(refund_tx):
     currency_code = currency.name.upper()
 
     amount_minor = _to_minor(currency, abs(refund_tx.amount))
-    source_amount_minor = _to_minor(currency, source_tx.amount)
 
     # A sibling that failed on transport (no response at all) got no answer
     # from the platform, so it may have gone through anyway; unlike a
@@ -96,85 +95,34 @@ def submit_refund(refund_tx):
     unsettled_siblings = refund_children.filtered(
         lambda child: child.id != refund_tx.id and child.xpay_refund_awaiting_answer
     )
+    # An attempt an earlier version sent in the charge's currency went out
+    # with a different body, so this attempt could not replay its key: it
+    # would be a second refund. It waits for that attempt's own answer.
     mismatched_unsettled = unsettled_siblings.filtered(
         lambda child: _to_minor(child.currency_id, abs(child.amount)) != amount_minor
+        or order_sync.is_legacy_converted(child)
     )
     if mismatched_unsettled:
         raise ValidationError(
             _("Another refund on this payment is in progress. Please retry in a moment.")
         )
 
-    presentment = source_tx.xpay_presentment_json
-    presentment = presentment if isinstance(presentment, dict) else {}
-
-    if presentment:
-        processing_currency = (presentment.get("processing_currency") or "").upper()
-        processing_amount_minor = presentment.get("processing_amount_minor")
-        rate = presentment.get("rate")
-    else:
-        processing_currency = currency_code
-        processing_amount_minor = source_amount_minor
-        rate = None
-
-    body = {
-        "paymentIntentId": source_tx.xpay_payment_intent_id,
-        "reason": "REQUESTED_BY_CUSTOMER",
-    }
-
     completed_children = refund_children.filtered(lambda child: child.state == "done")
     recorded_count = len(completed_children)
     rejected_count = len(refund_children.filtered(lambda child: child.xpay_refund_rejected))
-    completed_presentment_minor = sum(
-        _to_minor(currency, abs(child.amount)) for child in completed_children
-    )
-    completed_processing_minor = sum(
-        child.xpay_processing_amount_minor for child in completed_children
-    )
 
-    # An amount is always stated, in the charge's processing currency.
-    # Leaving it out would let the platform refund whatever it currently
-    # holds back, which is not always what this module asked for: it can
-    # include a fee the platform passed through that was never approved
-    # here, or leave out a refund issued from the platform's own dashboard
-    # that this module has not recorded yet. Stating the amount keeps this
-    # module the one place that decides what a refund actually moves.
-    #
-    # A refund is full when the completed children's amounts plus this one
-    # account for the whole source amount — checked against this module's
-    # own completed-refund ledger, never by comparing this request's own
-    # amount to the source's total on its own, which would convert only
-    # this slice on the last step of a multi-step refund and strand a
-    # fraction of a unit that a fresh conversion of just that slice loses.
-    is_full = completed_presentment_minor + amount_minor == source_amount_minor
-
-    if is_full:
-        # Reuses the processing-currency figures captured at payment time
-        # and already sent, verbatim, rather than recomputing anything, so
-        # nothing here can lose a fraction of a unit to truncation the way
-        # a fresh conversion would.
-        sent_processing_minor = processing_amount_minor - completed_processing_minor
-    elif presentment:
-        try:
-            sent_processing_minor = money.presentment_to_processing(
-                amount_minor, currency_code, processing_currency, rate
-            )
-        except TypeError as exc:
-            # The mirror exists but carries no usable locked rate: converting
-            # would either crash or guess, and a guess here is money moved on
-            # a number nobody signed off on.
-            log(_logger, "error", "refund.no_locked_rate", tx_reference=refund_tx.reference)
-            raise ValidationError(
-                _(
-                    "This refund has no locked exchange rate. Refund the full amount instead, or"
-                    " issue the partial refund from your XPay dashboard."
-                )
-            ) from exc
-    else:
-        sent_processing_minor = amount_minor
-
-    body["amount"] = sent_processing_minor
-    expected_processing_minor = sent_processing_minor
-    refund_tx.xpay_processing_amount_minor = sent_processing_minor
+    # An amount is always stated, in the order's own currency. Leaving it
+    # out would let the platform refund whatever it currently holds back,
+    # which is not always what this module asked for: it can include a fee
+    # the platform passed through that was never approved here, or leave
+    # out a refund issued from the platform's own dashboard that this
+    # module has not recorded yet. Stating the amount keeps this module the
+    # one place that decides what a refund actually moves.
+    body = {
+        "paymentIntentId": source_tx.xpay_payment_intent_id,
+        "amount": amount_minor,
+        "reason": "REQUESTED_BY_CUSTOMER",
+    }
 
     key = idempotency.bind_to_body(
         idempotency.refund_key(source_tx.reference, recorded_count, rejected_count, amount_minor),
@@ -233,14 +181,14 @@ def submit_refund(refund_tx):
     status = refund.get("status")
     status = status.upper() if isinstance(status, str) else None
     if status == "SUCCEEDED":
-        if _amount_mismatch(refund, expected_processing_minor, processing_currency):
+        if _amount_mismatch(refund, amount_minor, currency_code):
             log(
                 _logger,
                 "critical",
                 "refund.amount_mismatch",
                 tx_reference=refund_tx.reference,
-                expected_minor=expected_processing_minor,
-                expected_currency=processing_currency,
+                expected_minor=amount_minor,
+                expected_currency=currency_code,
                 actual_amount=refund.get("amount"),
                 actual_currency=refund.get("currency"),
             )
@@ -281,9 +229,10 @@ def _to_minor(currency, amount):
 
 
 def _amount_mismatch(refund, expected_minor, expected_currency):
-    """True unless the response states exactly the expected processing-
-    currency amount: the platform echoes back the same integer this module
-    sent, so an exact match is what a correct response looks like."""
+    """True unless the response states exactly the amount and currency
+    this module asked for: the platform answers in the price currency it
+    was asked in, with the same integer, so an exact match is what a
+    correct response looks like."""
     # The platform serialises the amount as a number on GET and as text on
     # the POST /refunds answer; both are the same integer minor amount.
     actual_minor = money.parse_minor(refund.get("amount"))

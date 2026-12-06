@@ -400,14 +400,6 @@ msgid ""
 msgstr ""
 
 #. module: xpay_payment
-#. odoo-python
-#: code:addons/xpay_payment/services/refund_service.py:0
-msgid ""
-"This refund has no locked exchange rate. Refund the full amount instead, or "
-"issue the partial refund from your XPay dashboard."
-msgstr ""
-
-#. module: xpay_payment
 #: model_terms:ir.ui.view,arch_db:xpay_payment.payment_provider_form
 msgid ""
 "Upload the domain verification file from your Apple Developer account. The "
@@ -562,8 +554,8 @@ msgstr ""
 #: code:addons/xpay_payment/services/order_sync.py:0
 msgid ""
 "XPay reported refund %(refund_id)s in a currency that does not match "
-"transaction %(ref)s, with no breakdown in the transaction's own currency. "
-"Nothing was recorded here. Review this refund in your XPay dashboard."
+"transaction %(ref)s. Nothing was recorded here. Review this refund in your "
+"XPay dashboard."
 msgstr ""
 
 #. module: xpay_payment
@@ -795,11 +787,6 @@ msgstr ""
 #. module: xpay_payment
 #: model:ir.model.fields,field_description:xpay_payment.field_payment_provider__xpay_plane
 msgid "Xpay Plane"
-msgstr ""
-
-#. module: xpay_payment
-#: model:ir.model.fields,field_description:xpay_payment.field_payment_transaction__xpay_presentment_json
-msgid "Xpay Presentment Json"
 msgstr ""
 
 #. module: xpay_payment

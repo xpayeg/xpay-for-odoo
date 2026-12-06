@@ -328,16 +328,14 @@ class XPayCommon(PaymentCommon):
         return session
 
     @staticmethod
-    def make_presentment_details(
-        *, amount=11000, currency="USD", exchange_rate=51.01, exchange_rate_id="fxrate_test_1"
-    ):
+    def make_presentment_details(*, amount=561110, currency="EGP", exchange_rate=51.01):
+        """What the card is charged, when it is charged in another currency
+        than the session's price currency."""
         return build(
-            "SessionPresentmentDetails",
-            amount=amount,
-            currency=currency,
+            "PresentmentDetails",
+            presentmentAmount=amount,
+            presentmentCurrency=currency,
             exchangeRate=exchange_rate,
-            exchangeRateId=exchange_rate_id,
-            amountSubtotal=amount,
         )
 
     @staticmethod
@@ -387,15 +385,14 @@ class XPayCommon(PaymentCommon):
         return refund
 
     @staticmethod
-    def make_refund_presentment_details(
-        *, amount=11000, currency="USD", exchange_rate=51.01, exchange_rate_id="fxrate_test_1"
-    ):
+    def make_refund_presentment_details(*, amount=280555, currency="EGP", exchange_rate=51.01):
+        """What goes back to the card, when the card was charged in another
+        currency than the refund's price currency."""
         return build(
             "RefundPresentmentDetails",
-            amount=amount,
-            currency=currency,
+            presentmentAmount=amount,
+            presentmentCurrency=currency,
             exchangeRate=exchange_rate,
-            exchangeRateId=exchange_rate_id,
         )
 
     @staticmethod

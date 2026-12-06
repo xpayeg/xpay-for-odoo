@@ -248,32 +248,22 @@ class TestOrderSync(XPayCommon):
         self.assertEqual(tx.xpay_charge_id, "ch_1")
         self.assertEqual(tx.provider_reference, "pi_1")
 
-    def test_paid_session_with_a_presentment_mirror_records_the_locked_rate(self):
+    def test_a_converted_paid_session_is_read_in_the_order_currency(self):
+        # Priced in USD, charged in EGP: the session's own figures are the
+        # USD price, and what the card was charged is never read as it.
         tx = self._tx(currency_id=self.currency_usd.id, amount=110.00)
         session = self.make_session(
             session_id="cs_1",
             status="complete",
             payment_status="paid",
-            currency="EGP",
-            amount_subtotal=561110,
-            presentment=self.make_presentment_details(
-                amount=11000, currency="USD", exchange_rate=51.01
-            ),
+            currency="USD",
+            amount_subtotal=11000,
+            presentment=self.make_presentment_details(amount=561110, currency="EGP"),
         )
 
         order_sync.apply_locked(tx, {"session": session, "event_type": None, "event_id": "evt_8"})
 
         self.assertEqual(tx.state, "done")
-        self.assertEqual(
-            tx.xpay_presentment_json,
-            {
-                "presentment_currency": "USD",
-                "presentment_amount_minor": 11000,
-                "rate": "51.01",
-                "processing_currency": "EGP",
-                "processing_amount_minor": 561110,
-            },
-        )
 
     def test_park_on_a_done_transaction_keeps_its_own_ids_and_names_the_duplicate(self):
         tx = self._tx()
@@ -479,9 +469,8 @@ class TestOrderSync(XPayCommon):
         transport.fail(XPayTransportError("response lost"))
         unsettled = tx._refund(amount_to_refund=100.0)
         self.assertEqual(unsettled.state, "error")
-        self.assertEqual(unsettled.xpay_processing_amount_minor, 10000)
 
-        # Same amount as the sibling's own stored figure -- an adoption
+        # Same amount as the sibling's own -- an adoption
         # match if ownership were not checked first -- but this refund
         # carries neither chargeId nor paymentIntentId, so it is foreign
         # and never reaches the adoption check at all.
@@ -497,11 +486,6 @@ class TestOrderSync(XPayCommon):
             unsettled.state, "error", "A foreign report must not complete the sibling."
         )
         self.assertFalse(unsettled.provider_reference)
-        self.assertEqual(
-            unsettled.xpay_processing_amount_minor,
-            10000,
-            "A foreign report must not touch the sibling's stored processing amount.",
-        )
         children = (
             self.env["payment.transaction"].sudo().search([("source_transaction_id", "=", tx.id)])
         )

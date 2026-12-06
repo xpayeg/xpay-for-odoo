@@ -373,6 +373,7 @@ def _finish_provisioning(provider, plane, account, merchant_id=None):
     if merchant_id is not None:
         values["merchant_id"] = merchant_id
     provider._xpay_snapshot_update(values)
+    provider._xpay_log_refused_currencies(account)
     # Payment methods and currencies, from the account just read.
     provider._xpay_apply_account_capabilities()
 

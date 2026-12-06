@@ -187,6 +187,43 @@ class TestWebhook(XPayCommon, PaymentHttpCommon):
         self.assertEqual(tx.state, "error")
         self.assertFalse(tx.provider_reference)
 
+    def test_a_converted_paid_session_is_checked_in_the_order_currency(self):
+        # Priced in USD, charged in EGP: the session's own figures are the
+        # USD price the order was placed at.
+        tx = self._tx(currency_id=self.currency_usd.id, amount=110.00)
+        event = self.make_event(
+            events.CHECKOUT_SESSION_COMPLETED,
+            self.make_session(
+                session_id="cs_1",
+                status="complete",
+                payment_status="paid",
+                amount_subtotal=11000,
+                currency="USD",
+                presentment=self.make_presentment_details(amount=561110, currency="EGP"),
+            ),
+        )
+        response = self._post(event)
+        self.assertEqual(response.status_code, 200)
+        tx.invalidate_recordset()
+        self.assertEqual(tx.state, "done")
+
+    def test_the_card_charge_never_stands_in_for_the_price(self):
+        # A session whose own figures are the EGP card charge does not pay a
+        # USD order, whatever a nested block says.
+        tx = self._tx(currency_id=self.currency_usd.id, amount=110.00)
+        session = self.make_session(
+            session_id="cs_1",
+            status="complete",
+            payment_status="paid",
+            amount_subtotal=561110,
+            currency="EGP",
+        )
+        session["presentmentDetails"] = {"amountSubtotal": 11000, "currency": "USD"}
+        response = self._post(self.make_event(events.CHECKOUT_SESSION_COMPLETED, session))
+        self.assertEqual(response.status_code, 200)
+        tx.invalidate_recordset()
+        self.assertEqual(tx.state, "error")
+
     def test_completed_unpaid_ends_pending(self):
         tx = self._tx()
         event = self.make_event(

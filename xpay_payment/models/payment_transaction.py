@@ -18,20 +18,11 @@ class PaymentTransaction(models.Model):
     xpay_processed_event_ids = fields.Json(default=lambda self: [])
     xpay_payment_intent_id = fields.Char()
     xpay_charge_id = fields.Char()
-    # {processing_currency, processing_amount_minor, presentment_currency,
-    # presentment_amount_minor, rate} captured at payment time from the
-    # session's presentmentDetails, when the merchant prices in a currency
-    # other than XPay's processing currency. Read by refund_service to
-    # convert a partial refund's order-currency amount into the processing
-    # currency the /refunds `amount` field is in.
-    xpay_presentment_json = fields.Json()
-    # On a refund (operation == 'refund') child only: the processing-
-    # currency minor amount this module actually sent for this attempt, or
-    # that the platform reported for one mirrored in from its own record.
-    # The order-currency `amount` on the child is not exact enough to check
-    # a webhook's own processing-currency report against, or to add up a
-    # ledger of completed refunds against the source's frozen total, when
-    # the order was priced in a different currency than it settled in.
+    # On a refund child written by a version before refunds were stated in
+    # the order's currency: the minor amount it was sent for in the charge's
+    # currency. No longer written. Where it differs from the child's own
+    # amount, the child predates that change, and order_sync and
+    # refund_service treat it as such.
     xpay_processing_amount_minor = fields.Integer(readonly=True)
     # True once the platform has definitively refused this refund attempt:
     # an error response to the request, or a refund the platform created
@@ -120,7 +111,7 @@ class PaymentTransaction(models.Model):
         session = payment_data.get("session")
         if isinstance(session, dict):
             try:
-                amount_minor, currency_code = money.session_charge(session)
+                amount_minor, currency_code = money.session_price(session)
             except ValueError:
                 return None
             return {
@@ -129,15 +120,12 @@ class PaymentTransaction(models.Model):
                 "precision_digits": money.decimals(currency_code),
             }
 
-        # A refund report is checked by this module itself, in the charge's
-        # processing currency and against the exact integer this module
-        # sent, before any completion (order_sync._apply_refund_update).
-        # The framework's own check would instead compare the order-currency
-        # figure the platform derives from that integer, and a converted
-        # partial refund can legitimately land one minor unit away from the
-        # child's amount after two truncations. Opting out here leaves the
-        # stronger check as the only one that decides. A charge payload
-        # carries no single amount to check either.
+        # A refund report is checked by this module itself, exactly against
+        # the child's own amount and currency, before any completion
+        # (order_sync._apply_refund_update); it also decides what an
+        # adopted or mirrored report records. Opting out here leaves that
+        # one check as the one that decides. A charge payload carries no
+        # single amount to check either.
         return None
 
     def _apply_updates(self, payment_data):

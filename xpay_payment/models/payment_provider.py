@@ -384,18 +384,29 @@ class PaymentProvider(models.Model):
             log(_logger, "error", "account.refresh_failed", plane=self._xpay_plane(), code=exc.code)
             return False
         self._xpay_snapshot_update({"account": account})
+        self._xpay_log_refused_currencies(account)
         return True
+
+    def _xpay_log_refused_currencies(self, account):
+        """Log each currency the account offers that this module will not
+        charge in, because XPay states its decimals differently from the
+        module's own table (`money.account_currencies`)."""
+        for code in money.refused_currencies(account):
+            log(
+                _logger,
+                "error",
+                "account.decimals_mismatch",
+                plane=self._xpay_plane(),
+                currency=code,
+                module_decimals=money.decimals(code),
+            )
 
     def _get_supported_currencies(self):
         self.ensure_one()
         if self.code != "xpay":
             return super()._get_supported_currencies()
         account = self._xpay_account()
-        codes = {
-            entry["code"].upper()
-            for entry in account.get("supportedCurrencies", []) or []
-            if isinstance(entry, dict) and isinstance(entry.get("code"), str)
-        }
+        codes = {entry["code"].upper() for entry in money.account_currencies(account)}
         if not codes:
             return self.env["res.currency"]
         return (
@@ -417,7 +428,7 @@ class PaymentProvider(models.Model):
     @staticmethod
     def _xpay_method_codes_from_account(account):
         wire_types = set()
-        for entry in account.get("supportedCurrencies", []) or []:
+        for entry in money.account_currencies(account):
             if isinstance(entry, dict):
                 wire_types.update(
                     t for t in entry.get("paymentMethodTypes", []) or [] if isinstance(t, str)
@@ -436,8 +447,8 @@ class PaymentProvider(models.Model):
         here, never assumed from the wire vocabulary table alone."""
         self.ensure_one()
         currency_code = currency.name.upper()
-        for entry in self._xpay_account().get("supportedCurrencies", []) or []:
-            if isinstance(entry, dict) and entry.get("code") == currency_code:
+        for entry in money.account_currencies(self._xpay_account()):
+            if entry["code"].upper() == currency_code:
                 return [t for t in entry.get("paymentMethodTypes", []) or [] if isinstance(t, str)]
         return []
 
