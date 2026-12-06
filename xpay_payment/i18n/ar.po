@@ -423,14 +423,6 @@ msgid ""
 msgstr "تستغرق هذه الدفعة وقتًا أطول من المتوقع. لا تدفع مرة أخرى. تحقق من حالة طلبك أو من تطبيق XPay قبل إعادة المحاولة، وتواصل معنا إذا لم تكن متأكدًا."
 
 #. module: xpay_payment
-#. odoo-python
-#: code:addons/xpay_payment/services/refund_service.py:0
-msgid ""
-"This refund has no locked exchange rate. Refund the full amount instead, or "
-"issue the partial refund from your XPay dashboard."
-msgstr "لا يوجد سعر صرف مثبّت لهذا الاسترداد. استرد المبلغ بالكامل بدلًا من ذلك، أو نفّذ الاسترداد الجزئي من لوحة تحكم XPay."
-
-#. module: xpay_payment
 #: model_terms:ir.ui.view,arch_db:xpay_payment.payment_provider_form
 msgid ""
 "Upload the domain verification file from your Apple Developer account. The "
@@ -590,9 +582,9 @@ msgstr "أبلغ XPay عن دفعة على المعاملة %(ref)s لم يطب�
 #: code:addons/xpay_payment/services/order_sync.py:0
 msgid ""
 "XPay reported refund %(refund_id)s in a currency that does not match "
-"transaction %(ref)s, with no breakdown in the transaction's own currency. "
-"Nothing was recorded here. Review this refund in your XPay dashboard."
-msgstr "أبلغ XPay عن الاسترداد %(refund_id)s بعملة لا تطابق المعاملة %(ref)s، دون تفصيل بعملة المعاملة نفسها. لم يُسجَّل أي شيء هنا. راجع هذا الاسترداد في لوحة تحكم XPay."
+"transaction %(ref)s. Nothing was recorded here. Review this refund in your "
+"XPay dashboard."
+msgstr "أبلغ XPay عن الاسترداد %(refund_id)s بعملة لا تطابق المعاملة %(ref)s. لم يُسجَّل أي شيء هنا. راجع هذا الاسترداد في لوحة تحكم XPay."
 
 #. module: xpay_payment
 #. odoo-python
@@ -824,11 +816,6 @@ msgstr "نية دفع XPay"
 #: model:ir.model.fields,field_description:xpay_payment.field_payment_provider__xpay_plane
 msgid "Xpay Plane"
 msgstr "وضع XPay"
-
-#. module: xpay_payment
-#: model:ir.model.fields,field_description:xpay_payment.field_payment_transaction__xpay_presentment_json
-msgid "Xpay Presentment Json"
-msgstr "بيانات العملة المعروضة في XPay ‏(JSON)"
 
 #. module: xpay_payment
 #: model:ir.model.fields,field_description:xpay_payment.field_payment_transaction__xpay_processed_event_ids

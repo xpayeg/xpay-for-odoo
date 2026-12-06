@@ -10,7 +10,7 @@ the 3-decimal currencies (KWD, JOD, OMR, BHD, LYD, IQD, TND) and the
 from __future__ import annotations
 
 import re
-from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 # Minor-unit exponents for currencies that are not 2 decimals. Everything
 # else defaults to 2 (see `decimals`).
@@ -28,6 +28,7 @@ DECIMALS: dict[str, int] = {
     "PYG": 0,
     "RWF": 0,
     "UGX": 0,
+    "UYI": 0,
     "VND": 0,
     "VUV": 0,
     "XAF": 0,
@@ -41,10 +42,12 @@ DECIMALS: dict[str, int] = {
     "LYD": 3,
     "OMR": 3,
     "TND": 3,
+    # 4-decimal ISO 4217 currencies.
+    "CLF": 4,
+    "UYW": 4,
 }
 
 _PLAIN_DECIMAL = re.compile(r"^-?\d*(\.\d+)?$")
-_PLAIN_RATE = re.compile(r"^\d*(\.\d+)?$")
 
 
 def decimals(currency: str) -> int:
@@ -118,63 +121,70 @@ def to_odoo_amount(minor: int, currency: str) -> float:
     return float(from_minor(minor, currency))
 
 
-def session_charge(session: dict) -> tuple[int, str]:
-    """What a checkout session says it is charging: `(amount_minor, currency)`.
+def session_price(session: dict) -> tuple[int, str]:
+    """What a checkout session is priced at: `(amount_minor, currency)`.
 
-    Presentment-first: when the merchant prices in a currency other than the
-    settlement currency, `presentmentDetails` carries the customer-facing
-    mirror and is read in preference to the processing-currency figure.
-    Reads `amountSubtotal`, never `amountTotal` — `amountTotal` adds the
+    Every amount on a session is in its price currency, the currency the
+    order was placed in. When the card is charged in another currency,
+    `presentmentDetails` says what it is charged; that figure is never the
+    order's, so it is not read here.
+
+    Reads `amountSubtotal`, never `amountTotal`: `amountTotal` adds the
     platform fee and collected VAT on fee/VAT-passthrough accounts, so it is
     not the figure that corresponds to what the shopper was shown.
 
-    Raises `ValueError` when neither source states both fields — an absent
-    amount must never silently pass as zero.
+    Raises `ValueError` when the session does not state both fields: an
+    absent amount must never silently pass as zero.
     """
-    presentment = session.get("presentmentDetails")
-    presentment = presentment if isinstance(presentment, dict) else {}
-
-    for source in (presentment, session):
-        amount = source.get("amountSubtotal")
-        currency = source.get("currency")
-        if (
-            isinstance(amount, int)
-            and not isinstance(amount, bool)
-            and isinstance(currency, str)
-            and currency
-        ):
-            return amount, currency.upper()
+    amount = session.get("amountSubtotal")
+    currency = session.get("currency")
+    if (
+        isinstance(amount, int)
+        and not isinstance(amount, bool)
+        and isinstance(currency, str)
+        and currency
+    ):
+        return amount, currency.upper()
 
     raise ValueError("Session carries no usable amountSubtotal/currency pair")
 
 
-def presentment_to_processing(
-    amount_minor: int, presentment_currency: str, processing_currency: str, rate: str
-) -> int:
-    """A presentment-currency minor amount converted to the charge's
-    processing currency at a locked `rate`:
-    `presentment_major * rate = processing_major`, truncated — never
-    rounded — to the processing currency's own exponent. `rate` is
-    "processing major per presentment major" and is kept a `Decimal`
-    end-to-end; a float here would silently corrupt it.
+def account_currencies(account: dict) -> list[dict]:
+    """The `supportedCurrencies` rows of a `GET /account` body this module
+    can charge in: each a dict with a string `code`, minus any whose
+    `decimals` disagree with `decimals()`. Every amount is converted with
+    this module's own table, so a currency XPay states with other decimals
+    would be charged ten or a hundred times off; it is treated as not
+    offered at all. A row that states no decimals is taken as agreeing."""
+    rows = account.get("supportedCurrencies") if isinstance(account, dict) else None
+    return [
+        row
+        for row in rows or []
+        if isinstance(row, dict)
+        and isinstance(row.get("code"), str)
+        and row["code"]
+        and not _decimals_disagree(row)
+    ]
 
-    Same currency on both sides is not a conversion and returns
-    `amount_minor` unchanged without even looking at `rate`.
-    """
-    presentment_currency = presentment_currency.upper()
-    processing_currency = processing_currency.upper()
-    if presentment_currency == processing_currency:
-        return amount_minor
 
-    rate_text = rate.strip() if isinstance(rate, str) else ""
-    if not rate_text or not _PLAIN_RATE.match(rate_text):
-        raise TypeError(f"Rate is not a plain positive decimal number: {rate!r}")
-    rate_value = Decimal(rate_text)
-    if rate_value <= 0:
-        raise TypeError(f"Rate must be positive: {rate!r}")
+def refused_currencies(account: dict) -> list[str]:
+    """The uppercase codes `account_currencies` leaves out because XPay
+    states their decimals differently from this module, for a log line."""
+    rows = account.get("supportedCurrencies") if isinstance(account, dict) else None
+    return sorted(
+        {
+            row["code"].upper()
+            for row in rows or []
+            if isinstance(row, dict)
+            and isinstance(row.get("code"), str)
+            and row["code"]
+            and _decimals_disagree(row)
+        }
+    )
 
-    presentment_major = Decimal(amount_minor).scaleb(-decimals(presentment_currency))
-    processing_major = presentment_major * rate_value
-    exponent = decimals(processing_currency)
-    truncated = processing_major.quantize(Decimal(1).scaleb(-exponent), rounding=ROUND_DOWN)
-    return int(truncated.scaleb(exponent))
+
+def _decimals_disagree(row: dict) -> bool:
+    stated = row.get("decimals")
+    if isinstance(stated, bool) or not isinstance(stated, (int, float)):
+        return False
+    return stated != decimals(row["code"])

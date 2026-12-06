@@ -3,7 +3,7 @@ import json
 from odoo.addons.payment.tests.http_common import PaymentHttpCommon
 from odoo.tests import tagged
 
-from ..xpay import events, idempotency, money
+from ..xpay import events, idempotency
 from ..xpay.errors import XPayTransportError
 from .common import XPayCommon
 
@@ -19,9 +19,8 @@ class TestRefund(XPayCommon, PaymentHttpCommon):
         return tx
 
     def test_refund_request_body_and_idempotency(self):
-        # "EGP exact": no presentment mirror (order priced and processed in
-        # the same currency), so the request amount and the verified
-        # response amount are the same minor-unit figure exactly.
+        # The request amount and the verified response amount are the same
+        # minor-unit figure exactly, in the order's own currency.
         transport = self._use_transport()
         tx = self._paid_tx()
         transport.queue(200, self.make_refund(refund_id="re_1", status="SUCCEEDED", amount=25000))
@@ -43,9 +42,8 @@ class TestRefund(XPayCommon, PaymentHttpCommon):
 
         self.assertEqual(refund_tx.state, "done")
         self.assertEqual(refund_tx.provider_reference, "re_1")
-        self.assertEqual(refund_tx.xpay_processing_amount_minor, 25000)
 
-    def test_full_refund_without_a_presentment_mirror_sends_the_source_amount(self):
+    def test_full_refund_sends_the_source_amount(self):
         transport = self._use_transport()
         tx = self._paid_tx()  # amount = self.amount = 750.00 EGP
         transport.queue(200, self.make_refund(refund_id="re_2", status="SUCCEEDED", amount=75000))
@@ -55,31 +53,27 @@ class TestRefund(XPayCommon, PaymentHttpCommon):
         self.assertEqual(transport.last_call["json_body"]["amount"], 75000)
         self.assertEqual(refund_tx.state, "done")
 
-    def test_full_refund_with_a_presentment_mirror_sends_the_stored_processing_amount(self):
-        # The stored figure (561111) deliberately differs from what
-        # converting the presentment amount fresh would give (561110, see
-        # test_usd_presentment_partial_refund_converts_to_the_processing_currency),
-        # so this proves the stored value is sent verbatim rather than
-        # recomputed.
+    def test_a_converted_full_refund_states_the_order_currency_amount(self):
+        # Priced in USD, charged in EGP. A refund is stated in the order's
+        # own currency; XPay converts what goes back to the card at the
+        # payment's locked rate and answers in USD, with the card side in
+        # presentmentDetails.
         transport = self._use_transport()
         tx = self._paid_tx(currency_id=self.currency_usd.id, amount=110.00)
-        tx.xpay_presentment_json = {
-            "presentment_currency": "USD",
-            "presentment_amount_minor": 11000,
-            "rate": "51.01",
-            "processing_currency": "EGP",
-            "processing_amount_minor": 561111,
-        }
         transport.queue(
             200,
             self.make_refund(
-                refund_id="re_full", status="SUCCEEDED", amount=561111, currency="EGP"
+                refund_id="re_full",
+                status="SUCCEEDED",
+                amount=11000,
+                currency="USD",
+                presentment=self.make_refund_presentment_details(amount=561111),
             ),
         )
 
         refund_tx = tx._send_refund_request(amount_to_refund=110.00)
 
-        self.assertEqual(transport.last_call["json_body"]["amount"], 561111)
+        self.assertEqual(transport.last_call["json_body"]["amount"], 11000)
         self.assertEqual(refund_tx.state, "done")
 
     def test_amount_exceeding_the_refundable_balance_is_refused_with_nothing_moved(self):
@@ -453,100 +447,72 @@ class TestRefund(XPayCommon, PaymentHttpCommon):
 
         self.assertEqual(refund_tx.state, "error")
 
-    def test_usd_presentment_partial_refund_converts_to_the_processing_currency(self):
-        # The order was priced in USD and processed (settled) in EGP at a
-        # locked rate — the presentment mirror `refund_service` reads back
-        # is exactly what `order_sync._record_presentment` would have
-        # written at payment time.
+    def test_a_converted_part_refund_states_the_order_currency_amount(self):
         transport = self._use_transport()
         tx = self._paid_tx(currency_id=self.currency_usd.id, amount=110.00)
-        tx.xpay_presentment_json = {
-            "presentment_currency": "USD",
-            "presentment_amount_minor": 11000,
-            "rate": "51.01",
-            "processing_currency": "EGP",
-            "processing_amount_minor": 561110,
-        }
-        expected_processing_minor = money.presentment_to_processing(5500, "USD", "EGP", "51.01")
         transport.queue(
             200,
             self.make_refund(
                 refund_id="re_3",
                 status="SUCCEEDED",
-                amount=expected_processing_minor,
-                currency="EGP",
+                amount=5500,
+                currency="USD",
+                presentment=self.make_refund_presentment_details(amount=280555),
             ),
         )
 
         refund_tx = tx._send_refund_request(amount_to_refund=55.00)
 
-        body = transport.last_call["json_body"]
-        self.assertEqual(body["amount"], expected_processing_minor)
+        self.assertEqual(transport.last_call["json_body"]["amount"], 5500)
         self.assertEqual(refund_tx.state, "done")
 
-    def test_a_second_partial_refund_completing_the_order_sends_the_exact_remainder(self):
-        # $50 then $60 of a $110 order: the second refund brings the
-        # completed total to the whole order, so it must send whatever the
-        # source has left in the processing currency, not a fresh
-        # conversion of its own $60 slice, which loses a fraction of a unit
-        # the way test_full_refund_with_a_presentment_mirror_sends_the_stored_processing_amount
-        # proves for a lone full refund.
+    def test_converted_part_refunds_each_state_their_own_amount(self):
+        # $50 then $60 of a $110 order. XPay keeps the card side adding up
+        # exactly, so the second refund is simply its own $60.
         transport = self._use_transport()
         tx = self._paid_tx(currency_id=self.currency_usd.id, amount=110.00)
-        tx.xpay_presentment_json = {
-            "presentment_currency": "USD",
-            "presentment_amount_minor": 11000,
-            "rate": "51.01",
-            "processing_currency": "EGP",
-            "processing_amount_minor": 561111,
-        }
-        first_processing_minor = money.presentment_to_processing(5000, "USD", "EGP", "51.01")
         transport.queue(
             200,
-            self.make_refund(
-                refund_id="re_step1",
-                status="SUCCEEDED",
-                amount=first_processing_minor,
-                currency="EGP",
-            ),
+            self.make_refund(refund_id="re_step1", status="SUCCEEDED", amount=5000, currency="USD"),
         )
         first = tx._send_refund_request(amount_to_refund=50.00)
+        self.assertEqual(transport.last_call["json_body"]["amount"], 5000)
         self.assertEqual(first.state, "done")
 
-        remainder = 561111 - first_processing_minor
         transport.queue(
             200,
-            self.make_refund(
-                refund_id="re_step2", status="SUCCEEDED", amount=remainder, currency="EGP"
-            ),
+            self.make_refund(refund_id="re_step2", status="SUCCEEDED", amount=6000, currency="USD"),
         )
         second = tx._send_refund_request(amount_to_refund=60.00)
 
-        body = transport.last_call["json_body"]
-        self.assertEqual(body["amount"], remainder)
-        self.assertNotEqual(
-            body["amount"],
-            money.presentment_to_processing(6000, "USD", "EGP", "51.01"),
-            "A fresh conversion of only the second slice would strand a unit.",
-        )
+        self.assertEqual(transport.last_call["json_body"]["amount"], 6000)
         self.assertEqual(second.state, "done")
 
-    def test_partial_refund_without_a_locked_rate_is_refused_cleanly(self):
+    def test_a_converted_refund_answered_in_the_card_currency_fails_closed(self):
+        # An answer in EGP, the card's currency, is not the USD refund that
+        # was asked for, even with the same number: nothing is recorded as done.
         transport = self._use_transport()
         tx = self._paid_tx(currency_id=self.currency_usd.id, amount=110.00)
-        tx.xpay_presentment_json = {
-            "presentment_currency": "USD",
-            "presentment_amount_minor": 11000,
-            "rate": None,
-            "processing_currency": "EGP",
-            "processing_amount_minor": 561110,
-        }
+        transport.queue(
+            200,
+            self.make_refund(refund_id="re_card", status="SUCCEEDED", amount=5500, currency="EGP"),
+        )
 
         refund_tx = tx._send_refund_request(amount_to_refund=55.00)
 
         self.assertEqual(refund_tx.state, "error")
-        self.assertIn("exchange rate", refund_tx.state_message.lower())
-        self.assertEqual(transport.calls, [])
+
+    def test_a_converted_refund_answered_one_unit_short_fails_closed(self):
+        transport = self._use_transport()
+        tx = self._paid_tx(currency_id=self.currency_usd.id, amount=110.00)
+        transport.queue(
+            200,
+            self.make_refund(refund_id="re_short", status="SUCCEEDED", amount=5499, currency="USD"),
+        )
+
+        refund_tx = tx._send_refund_request(amount_to_refund=55.00)
+
+        self.assertEqual(refund_tx.state, "error")
 
     def test_refund_amount_mismatch_sets_error_and_does_not_mark_done(self):
         transport = self._use_transport()
@@ -802,10 +768,8 @@ class TestRefund(XPayCommon, PaymentHttpCommon):
         # side for the webhook fan-out this test actually exercises.
         tx = self._paid_tx()
         older = tx._create_child_transaction(100.0, is_refund=True, provider_reference="re_old")
-        older.xpay_processing_amount_minor = 10000
         older._set_pending()
         newer = tx._create_child_transaction(200.0, is_refund=True, provider_reference="re_new")
-        newer.xpay_processing_amount_minor = 20000
         newer._set_pending()
 
         charge = self.make_charge(
@@ -832,7 +796,6 @@ class TestRefund(XPayCommon, PaymentHttpCommon):
         refund_tx = tx._send_refund_request(amount_to_refund=100.0)
         self.assertEqual(refund_tx.state, "error")
         self.assertFalse(refund_tx.provider_reference)
-        self.assertEqual(refund_tx.xpay_processing_amount_minor, 10000)
 
         # The platform actually processed the request that got no response;
         # its own report of that same refund arrives as a webhook.
@@ -954,13 +917,12 @@ class TestRefund(XPayCommon, PaymentHttpCommon):
         # later mirrored in from the dashboard (settling it under its own
         # key), and a same-amount retry is then sent under a fresh key and
         # itself loses its response too -- two awaiting children left
-        # behind at the same stored amount, sent under two different keys.
+        # behind at the same amount, sent under two different keys.
         tx = self._paid_tx()
         first = tx._create_child_transaction(
             100.0,
             is_refund=True,
             xpay_refund_awaiting_answer=True,
-            xpay_processing_amount_minor=10000,
             xpay_refund_idempotency_key="key_one",
         )
         first._set_error("response lost")
@@ -968,7 +930,6 @@ class TestRefund(XPayCommon, PaymentHttpCommon):
             100.0,
             is_refund=True,
             xpay_refund_awaiting_answer=True,
-            xpay_processing_amount_minor=10000,
             xpay_refund_idempotency_key="key_two",
         )
         second._set_error("response lost")
@@ -1031,16 +992,15 @@ class TestRefund(XPayCommon, PaymentHttpCommon):
 
     def test_adoption_refuses_a_matching_amount_in_a_foreign_currency(self):
         transport = self._use_transport()
-        tx = self._paid_tx()  # EGP order, no presentment mirror
+        tx = self._paid_tx()  # EGP order
         transport.fail(XPayTransportError("response lost"))
-        errored = tx._send_refund_request(amount_to_refund=100.0)  # stored processing amount 10000
+        errored = tx._send_refund_request(amount_to_refund=100.0)
         self.assertEqual(errored.state, "error")
 
         # The same number the errored attempt is waiting on, but reported
-        # in a currency other than the source's own currency, with no
-        # presentment breakdown: not a candidate for adoption, and not
-        # safe to mirror into a new child either, however well the amount
-        # lines up.
+        # in a currency other than the source's own currency: not a
+        # candidate for adoption, and not safe to mirror into a new child
+        # either, however well the amount lines up.
         charge = self.make_charge(
             charge_id="ch_1",
             refunds=[
@@ -1057,33 +1017,23 @@ class TestRefund(XPayCommon, PaymentHttpCommon):
         children = (
             self.env["payment.transaction"].sudo().search([("source_transaction_id", "=", tx.id)])
         )
-        self.assertEqual(
-            len(children), 1, "A currency mismatch with no presentment breakdown must not mirror."
-        )
+        self.assertEqual(len(children), 1, "A refund in another currency must not mirror.")
         errored.invalidate_recordset()
         self.assertFalse(errored.provider_reference, "The errored attempt must not be adopted.")
         self.assertEqual(errored.state, "error")
 
-    def test_dashboard_refund_with_no_presentment_and_a_foreign_currency_is_unmirrorable(self):
-        # Priced in USD, processed in EGP (the presentment mirror records
-        # the split); the dashboard-issued refund reports only the
-        # processing-currency (EGP) figure, with no presentment breakdown
-        # to read a USD amount from.
+    def test_a_dashboard_refund_reported_in_the_card_currency_is_unmirrorable(self):
+        # Priced in USD, charged in EGP. A report stating only the EGP card
+        # figure (an event from before XPay stated refunds in the price
+        # currency, resent) has no USD amount to record.
         tx = self._paid_tx(currency_id=self.currency_usd.id, amount=110.00)
-        tx.xpay_presentment_json = {
-            "presentment_currency": "USD",
-            "presentment_amount_minor": 11000,
-            "rate": "51.01",
-            "processing_currency": "EGP",
-            "processing_amount_minor": 561111,
-        }
         order = None
         if "sale_order_ids" in tx._fields:
             order = self.env["sale.order"].create({"partner_id": tx.partner_id.id})
             tx.sale_order_ids = [(4, order.id)]
 
         refund = self.make_refund(
-            refund_id="re_no_presentment", status="SUCCEEDED", amount=561111, currency="EGP"
+            refund_id="re_card_only", status="SUCCEEDED", amount=561111, currency="EGP"
         )
         charge = self.make_charge(charge_id="ch_1", refunds=[refund])
         event = self.make_event(events.CHARGE_REFUNDED, charge, event_id="evt_unmirrorable")
@@ -1097,37 +1047,46 @@ class TestRefund(XPayCommon, PaymentHttpCommon):
         self.assertFalse(children, "No child must be created for an unmirrorable refund.")
         if order is not None:
             note = "".join(order.message_ids.mapped("body"))
-            self.assertIn("re_no_presentment", note)
+            self.assertIn("re_card_only", note)
 
-    def test_webhook_refund_completes_on_a_processing_currency_match_despite_a_presentment_mismatch(
-        self,
-    ):
-        transport = self._use_transport()
-        tx = self._paid_tx()  # EGP order, amount = self.amount = 750.00
-        tx.xpay_presentment_json = {
-            "presentment_currency": "EGP",
-            "presentment_amount_minor": 75000,
-            "rate": "0.0198",
-            "processing_currency": "USD",
-            "processing_amount_minor": 1485,
-        }
-        transport.queue(
-            200, self.make_refund(refund_id="re_1", status="PENDING", amount=1485, currency="USD")
+    def test_a_converted_dashboard_refund_mirrors_its_order_currency_amount(self):
+        tx = self._paid_tx(currency_id=self.currency_usd.id, amount=110.00)
+        refund = self.make_refund(
+            refund_id="re_dash_usd",
+            status="SUCCEEDED",
+            amount=2500,
+            currency="USD",
+            presentment=self.make_refund_presentment_details(amount=127525),
         )
-        refund_tx = tx._send_refund_request(amount_to_refund=750.0)
-        self.assertEqual(refund_tx.state, "pending")
-        self.assertEqual(refund_tx.xpay_processing_amount_minor, 1485)
+        charge = self.make_charge(charge_id="ch_1", refunds=[refund])
+        event = self.make_event(events.CHARGE_REFUNDED, charge, event_id="evt_dash_usd")
 
-        # The presentment mirror on this delivery is off by forty piasters
-        # — a presentment-currency check would refuse it — but the
-        # processing-currency amount this module actually asked for matches
-        # exactly.
+        response = self._post_webhook(event)
+
+        self.assertEqual(response.status_code, 200)
+        child = (
+            self.env["payment.transaction"].sudo().search([("source_transaction_id", "=", tx.id)])
+        )
+        self.assertEqual(len(child), 1)
+        self.assertEqual(child.currency_id, self.currency_usd)
+        self.assertAlmostEqual(child.amount, -25.00)
+        self.assertEqual(child.state, "done")
+
+    def test_a_converted_refund_report_completes_on_the_childs_own_amount(self):
+        transport = self._use_transport()
+        tx = self._paid_tx(currency_id=self.currency_usd.id, amount=110.00)
+        transport.queue(
+            200, self.make_refund(refund_id="re_1", status="PENDING", amount=2500, currency="USD")
+        )
+        refund_tx = tx._send_refund_request(amount_to_refund=25.00)
+        self.assertEqual(refund_tx.state, "pending")
+
         refund = self.make_refund(
             refund_id="re_1",
             status="SUCCEEDED",
-            amount=1485,
+            amount=2500,
             currency="USD",
-            presentment=self.make_refund_presentment_details(amount=75040, currency="EGP"),
+            presentment=self.make_refund_presentment_details(amount=127525),
         )
         charge = self.make_charge(charge_id="ch_1", refunds=[refund])
         event = self.make_event(events.CHARGE_REFUNDED, charge)
@@ -1137,26 +1096,16 @@ class TestRefund(XPayCommon, PaymentHttpCommon):
         refund_tx.invalidate_recordset()
         self.assertEqual(refund_tx.state, "done")
 
-    def test_webhook_refund_parks_on_a_processing_currency_mismatch(self):
+    def test_a_converted_refund_report_with_another_amount_does_not_complete(self):
         transport = self._use_transport()
-        tx = self._paid_tx()
-        tx.xpay_presentment_json = {
-            "presentment_currency": "EGP",
-            "presentment_amount_minor": 75000,
-            "rate": "0.0198",
-            "processing_currency": "USD",
-            "processing_amount_minor": 1485,
-        }
+        tx = self._paid_tx(currency_id=self.currency_usd.id, amount=110.00)
         transport.queue(
-            200, self.make_refund(refund_id="re_1", status="PENDING", amount=1485, currency="USD")
+            200, self.make_refund(refund_id="re_1", status="PENDING", amount=2500, currency="USD")
         )
-        refund_tx = tx._send_refund_request(amount_to_refund=750.0)
+        refund_tx = tx._send_refund_request(amount_to_refund=25.00)
         self.assertEqual(refund_tx.state, "pending")
 
-        # A dollar off in the PROCESSING currency must not complete the
-        # refund, even though nothing here touches the presentment
-        # currency at all.
-        refund = self.make_refund(refund_id="re_1", status="SUCCEEDED", amount=1585, currency="USD")
+        refund = self.make_refund(refund_id="re_1", status="SUCCEEDED", amount=2600, currency="USD")
         charge = self.make_charge(charge_id="ch_1", refunds=[refund])
         event = self.make_event(events.CHARGE_REFUNDED, charge)
         response = self._post_webhook(event)
@@ -1165,44 +1114,157 @@ class TestRefund(XPayCommon, PaymentHttpCommon):
         refund_tx.invalidate_recordset()
         self.assertEqual(refund_tx.state, "pending")
 
-    def test_refund_created_completes_a_pending_child_whose_presentment_echo_is_one_unit_off(
-        self,
-    ):
-        # A converted partial refund: the platform projects the processing
-        # amount back to the order currency at the locked rate, and two
-        # truncations can leave that projection one minor unit under the
-        # child's own amount. There is no framework amount check to trip
-        # over here; this module's own processing-currency check is what
-        # decides, and it must complete the refund despite the order-
-        # currency discrepancy.
+    def test_a_refund_report_stating_the_card_figure_does_not_complete(self):
+        # A report in EGP, the card's currency, does not complete a USD
+        # refund, even with the same number.
         transport = self._use_transport()
-        tx = self._paid_tx()
-        tx.xpay_presentment_json = {
-            "presentment_currency": "EGP",
-            "presentment_amount_minor": 75000,
-            "rate": "0.0198",
-            "processing_currency": "USD",
-            "processing_amount_minor": 1485,
-        }
+        tx = self._paid_tx(currency_id=self.currency_usd.id, amount=110.00)
         transport.queue(
-            200, self.make_refund(refund_id="re_1", status="PENDING", amount=1485, currency="USD")
+            200, self.make_refund(refund_id="re_1", status="PENDING", amount=2500, currency="USD")
         )
-        refund_tx = tx._send_refund_request(amount_to_refund=750.0)
+        refund_tx = tx._send_refund_request(amount_to_refund=25.00)
         self.assertEqual(refund_tx.state, "pending")
 
-        refund = self.make_refund(
-            refund_id="re_1",
-            status="SUCCEEDED",
-            amount=1485,
-            currency="USD",
-            presentment=self.make_refund_presentment_details(amount=74999, currency="EGP"),
-        )
+        refund = self.make_refund(refund_id="re_1", status="SUCCEEDED", amount=2500, currency="EGP")
         event = self.make_event(events.REFUND_CREATED, refund)
         response = self._post_webhook(event)
 
         self.assertEqual(response.status_code, 200)
         refund_tx.invalidate_recordset()
+        self.assertEqual(refund_tx.state, "pending")
+
+    def test_a_converted_refund_whose_response_was_lost_is_adopted_not_duplicated(self):
+        transport = self._use_transport()
+        tx = self._paid_tx(currency_id=self.currency_usd.id, amount=110.00)
+        transport.fail(XPayTransportError("response lost"))
+        refund_tx = tx._send_refund_request(amount_to_refund=25.00)
+        self.assertEqual(refund_tx.state, "error")
+
+        refund = self.make_refund(
+            refund_id="re_recovered_usd",
+            status="SUCCEEDED",
+            amount=2500,
+            currency="USD",
+            presentment=self.make_refund_presentment_details(amount=127525),
+        )
+        charge = self.make_charge(charge_id="ch_1", refunds=[refund])
+        event = self.make_event(events.CHARGE_REFUNDED, charge, event_id="evt_recovered_usd")
+        response = self._post_webhook(event)
+
+        self.assertEqual(response.status_code, 200)
+        children = (
+            self.env["payment.transaction"].sudo().search([("source_transaction_id", "=", tx.id)])
+        )
+        self.assertEqual(len(children), 1, "The report must settle the lost attempt.")
+        refund_tx.invalidate_recordset()
         self.assertEqual(refund_tx.state, "done")
+        self.assertEqual(refund_tx.provider_reference, "re_recovered_usd")
+
+    def _legacy_converted_child(self, tx, *, state="pending", reference="re_legacy"):
+        # A USD 25.00 refund an earlier version sent as EGP 1275.25.
+        child = tx._create_child_transaction(
+            25.00,
+            is_refund=True,
+            provider_reference=reference or None,
+            xpay_processing_amount_minor=127525,
+            xpay_refund_awaiting_answer=not reference,
+            xpay_refund_idempotency_key="key_legacy",
+        )
+        if state == "pending":
+            child._set_pending()
+        else:
+            child._set_error("response lost")
+        return child
+
+    def test_a_refund_sent_before_the_upgrade_completes_on_what_it_sent(self):
+        # XPay states that refund's own amount as its share of the payment's
+        # price, here a cent under the child's; what was sent, EGP 1275.25,
+        # is its presentmentDetails, and that is what it is matched on.
+        tx = self._paid_tx(currency_id=self.currency_usd.id, amount=110.00)
+        child = self._legacy_converted_child(tx)
+
+        refund = self.make_refund(
+            refund_id="re_legacy",
+            status="SUCCEEDED",
+            amount=2499,
+            currency="USD",
+            presentment=self.make_refund_presentment_details(amount=127525),
+        )
+        charge = self.make_charge(charge_id="ch_1", refunds=[refund])
+        response = self._post_webhook(self.make_event(events.CHARGE_REFUNDED, charge))
+
+        self.assertEqual(response.status_code, 200)
+        child.invalidate_recordset()
+        self.assertEqual(child.state, "done")
+
+    def test_a_refund_sent_before_the_upgrade_refuses_another_sent_amount(self):
+        tx = self._paid_tx(currency_id=self.currency_usd.id, amount=110.00)
+        child = self._legacy_converted_child(tx)
+
+        refund = self.make_refund(
+            refund_id="re_legacy",
+            status="SUCCEEDED",
+            amount=2500,
+            currency="USD",
+            presentment=self.make_refund_presentment_details(amount=127524),
+        )
+        charge = self.make_charge(charge_id="ch_1", refunds=[refund])
+        self._post_webhook(self.make_event(events.CHARGE_REFUNDED, charge))
+
+        child.invalidate_recordset()
+        self.assertEqual(child.state, "pending")
+
+    def test_a_refund_sent_before_the_upgrade_needs_the_card_currency_stated(self):
+        tx = self._paid_tx(currency_id=self.currency_usd.id, amount=110.00)
+        child = self._legacy_converted_child(tx)
+
+        refund = self.make_refund(
+            refund_id="re_legacy",
+            status="SUCCEEDED",
+            amount=2500,
+            currency="USD",
+            presentment=self.make_refund_presentment_details(amount=127525, currency=""),
+        )
+        charge = self.make_charge(charge_id="ch_1", refunds=[refund])
+        self._post_webhook(self.make_event(events.CHARGE_REFUNDED, charge))
+
+        child.invalidate_recordset()
+        self.assertEqual(child.state, "pending")
+
+    def test_a_lost_refund_sent_before_the_upgrade_is_adopted_on_what_it_sent(self):
+        tx = self._paid_tx(currency_id=self.currency_usd.id, amount=110.00)
+        child = self._legacy_converted_child(tx, state="error", reference=None)
+
+        refund = self.make_refund(
+            refund_id="re_late",
+            status="SUCCEEDED",
+            amount=2499,
+            currency="USD",
+            presentment=self.make_refund_presentment_details(amount=127525),
+        )
+        charge = self.make_charge(charge_id="ch_1", refunds=[refund])
+        self._post_webhook(self.make_event(events.CHARGE_REFUNDED, charge, event_id="evt_late"))
+
+        children = (
+            self.env["payment.transaction"].sudo().search([("source_transaction_id", "=", tx.id)])
+        )
+        self.assertEqual(len(children), 1, "The report must settle the old attempt, not add one.")
+        child.invalidate_recordset()
+        self.assertEqual(child.state, "done")
+        self.assertEqual(child.provider_reference, "re_late")
+
+    def test_a_retry_waits_while_a_refund_sent_before_the_upgrade_has_no_answer(self):
+        # Its body was in the charge's currency, so a retry could not replay
+        # its key and would be a second refund.
+        transport = self._use_transport()
+        tx = self._paid_tx(currency_id=self.currency_usd.id, amount=110.00)
+        self._legacy_converted_child(tx, state="error", reference=None)
+
+        retry = tx._send_refund_request(amount_to_refund=25.00)
+
+        self.assertEqual(retry.state, "error")
+        self.assertIn("in progress", retry.state_message)
+        self.assertEqual(transport.calls, [])
 
     # -- Dashboard-initiated refunds -----------------------------------------
 

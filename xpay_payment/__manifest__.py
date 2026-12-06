@@ -1,7 +1,7 @@
 {
     "name": "XPay Payment Provider",
     "summary": "Accept payments with XPay",
-    "version": "18.0.1.2.0",
+    "version": "18.0.1.3.0",
     "category": "Accounting/Payment Providers",
     "author": "XPay",
     "website": "https://xpay.app",

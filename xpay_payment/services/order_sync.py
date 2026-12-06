@@ -124,7 +124,6 @@ def _apply_session_payload(tx, payment_data, session):
 def _apply_plan(tx, plan, session):
     if plan == lifecycle.SET_DONE:
         _record_payment_ids(tx, session)
-        _record_presentment(tx, session)
         _remember_customer(tx, session)
         tx._set_done()
         return "set_done"
@@ -134,7 +133,6 @@ def _apply_plan(tx, plan, session):
         # though no money has moved yet; this id is later read as "real
         # money" once the transaction completes or gets parked.
         _record_payment_ids(tx, session)
-        _record_presentment(tx, session)
         _remember_customer(tx, session)
         tx._set_pending()
         return "set_pending"
@@ -200,27 +198,6 @@ def _remember_customer(tx, session):
             partner_id=partner.id,
             plane=plane,
         )
-
-
-def _record_presentment(tx, session):
-    """Snapshot the session's presentment mirror at payment time, when the
-    merchant prices in a currency other than XPay's processing currency —
-    refund_service reads this back to state a partial refund's `amount` in
-    the processing currency."""
-    presentment = session.get("presentmentDetails")
-    if not isinstance(presentment, dict):
-        return
-    # The platform's own wire name for the locked rate is `exchangeRate`;
-    # the module's internal snapshot keeps calling the field `rate`, so the
-    # rename happens on the way in, once, here.
-    rate = presentment.get("exchangeRate")
-    tx.xpay_presentment_json = {
-        "presentment_currency": presentment.get("currency"),
-        "presentment_amount_minor": presentment.get("amountSubtotal"),
-        "rate": str(rate) if rate is not None else None,
-        "processing_currency": session.get("currency"),
-        "processing_amount_minor": session.get("amountSubtotal"),
-    }
 
 
 def _apply_refund_update(tx, payment_data):
@@ -298,41 +275,56 @@ def _refund_names_the_source(refund, source_tx):
 
 
 def _refund_amount_matches(refund, tx):
-    """The refund's own amount and currency in the charge's PROCESSING
-    currency, checked exactly against this child's own stored processing
-    amount: the platform echoes back the same integer this module sent, so
-    an exact match is what a correct report looks like. Refuses outright
-    when the child carries no stored processing amount: every refund child
-    this module ever creates or adopts stores one before it can reach a
-    SUCCEEDED report."""
-    processing_minor = tx.xpay_processing_amount_minor
-    if not processing_minor:
-        return False
+    """The refund's own amount and currency, checked exactly against this
+    child's own amount and currency: the platform answers in the payment's
+    price currency, the order's own, with the same integer this module
+    sent or recorded, so an exact match is what a correct report looks
+    like."""
     amount_minor = money.parse_minor(refund.get("amount"))
-    currency = refund.get("currency")
-    if amount_minor is None or not isinstance(currency, str) or not currency:
+    currency = _currency_upper(refund.get("currency"))
+    if amount_minor is None or currency != tx.currency_id.name.upper():
         return False
-    if currency.upper() != _expected_processing_currency(tx):
-        return False
-    return amount_minor == processing_minor
+    return _refund_matches_child(refund, amount_minor, tx)
 
 
-def _expected_processing_currency(tx):
-    """The charge's own processing currency, from the SOURCE transaction's
-    presentment mirror when one was recorded at payment time (every refund
-    child of one source settles in the same currency); with no mirror, the
-    order was processed in its own presentment currency, so the child's own
-    currency is that currency."""
-    return _source_processing_currency(tx.source_transaction_id)
+def _refund_matches_child(refund, amount_minor, tx):
+    """Whether a report whose own `amount` (`amount_minor`) is in the
+    child's own currency is the refund this child was sent for, exactly.
 
-
-def _source_processing_currency(source_tx):
-    """The processing currency every refund of SOURCE settles in: its
-    presentment mirror's processing currency when payment time recorded
-    one, else SOURCE's own currency."""
-    presentment = source_tx.xpay_presentment_json
+    A child an earlier version of this module sent in the charge's currency
+    (see `is_legacy_converted`) is matched on what it sent instead: XPay
+    states that refund's own `amount` as its share of the payment's price,
+    which need not equal the child's amount, while its
+    `presentmentDetails.presentmentAmount` is exactly the charge-currency
+    amount that was sent."""
+    if not is_legacy_converted(tx):
+        return amount_minor == child_amount_minor(tx)
+    presentment = refund.get("presentmentDetails")
     presentment = presentment if isinstance(presentment, dict) else {}
-    return (presentment.get("processing_currency") or source_tx.currency_id.name).upper()
+    sent_minor = money.parse_minor(presentment.get("presentmentAmount"))
+    sent_currency = _currency_upper(presentment.get("presentmentCurrency"))
+    return (
+        sent_minor == tx.xpay_processing_amount_minor
+        and bool(sent_currency)
+        and sent_currency != tx.currency_id.name.upper()
+    )
+
+
+def is_legacy_converted(tx):
+    """Whether a refund child was sent in the charge's currency rather than
+    its own, by a version of this module before refunds were stated in the
+    order's currency."""
+    stored = tx.xpay_processing_amount_minor
+    return bool(stored) and stored != child_amount_minor(tx)
+
+
+def child_amount_minor(tx):
+    """A refund child's own amount, positive, in minor units of its own
+    currency."""
+    currency = tx.currency_id
+    return money.to_minor(
+        f"{currency.round(abs(tx.amount)):.{currency.decimal_places}f}", currency.name
+    )
 
 
 def _flag_refund_amount_mismatch(tx, refund):
@@ -365,17 +357,6 @@ def _flag_refund_amount_mismatch(tx, refund):
     )
 
 
-def _refund_has_presentment_amount(refund):
-    """Whether `refund` carries a usable presentment-currency amount —
-    i.e. whether `_presentment_amount_minor` read one from
-    `presentmentDetails` rather than falling back to the top-level
-    (processing-currency) `amount`."""
-    presentment = refund.get("presentmentDetails")
-    return (
-        isinstance(presentment, dict) and money.parse_minor(presentment.get("amount")) is not None
-    )
-
-
 def _refund_currency_matches(refund, currency):
     """Whether the refund's own top-level `currency` is `currency` —
     case-insensitively, and never true for a missing or blank value."""
@@ -386,9 +367,9 @@ def _refund_currency_matches(refund, currency):
 
 
 def _flag_refund_unmirrorable(source_tx, refund):
-    """A refund report cannot be safely mirrored into a child: it carries
-    no presentment breakdown, and its own currency disagrees with
-    SOURCE's, so there is no figure in SOURCE's currency to record. The
+    """A refund report cannot be safely mirrored into a child: its own
+    currency disagrees with SOURCE's, so there is no figure in SOURCE's
+    currency to record. The
     child transaction that would normally carry the note and activity
     does not exist here, so both go on SOURCE's own orders and invoices,
     the same as `_flag_refund_amount_mismatch` and `_flag_adoption_ambiguous`."""
@@ -404,8 +385,7 @@ def _flag_refund_unmirrorable(source_tx, refund):
 
     message = _(
         "XPay reported refund %(refund_id)s in a currency that does not match transaction"
-        " %(ref)s, with no breakdown in the transaction's own currency. Nothing was recorded"
-        " here. Review this refund in your XPay dashboard.",
+        " %(ref)s. Nothing was recorded here. Review this refund in your XPay dashboard.",
         refund_id=refund_id or "—",
         ref=source_tx.reference,
     )
@@ -423,7 +403,7 @@ def mirror_external_refund(source_tx, refund, event_id):
     to dedupe against, and one event can carry more than one refund id.
 
     Returns "invalid" without touching anything when the refund carries no
-    id, no usable presentment-or-body amount, or no usable top-level amount:
+    id or no usable amount:
     a child without a stored refund id could never be matched by a later
     event (and would be mirrored again), and a missing amount must never
     become a zero or a crash the platform keeps redelivering. Returns
@@ -435,19 +415,12 @@ def mirror_external_refund(source_tx, refund, event_id):
     under a different idempotency key: adopting one of them at random would
     settle an attempt that was never actually refunded, so a human is asked
     to reconcile them instead. Returns "unmirrorable" without creating a
-    child when the refund carries no presentment breakdown and its own
-    currency differs from SOURCE's: the reported figure is then a different
-    currency's amount and cannot be re-expressed in SOURCE's currency
-    without guessing an exchange rate."""
+    child when the refund's own currency differs from SOURCE's: the
+    reported figure is then a different currency's amount and cannot be
+    re-expressed in SOURCE's currency without guessing an exchange rate."""
     refund_id = refund.get("id")
-    amount_minor = _presentment_amount_minor(refund)
-    processing_minor = money.parse_minor(refund.get("amount"))
-    if (
-        not isinstance(refund_id, str)
-        or not refund_id
-        or amount_minor is None
-        or processing_minor is None
-    ):
+    amount_minor = money.parse_minor(refund.get("amount"))
+    if not isinstance(refund_id, str) or not refund_id or amount_minor is None:
         return "invalid"
 
     lock(source_tx)
@@ -473,20 +446,16 @@ def mirror_external_refund(source_tx, refund, event_id):
     if sibling is _ADOPTION_AMBIGUOUS:
         action = "ambiguous"
     elif sibling:
-        sibling.xpay_processing_amount_minor = processing_minor
         # This report is the answer the sibling's own lost response never
         # delivered.
         sibling.xpay_refund_awaiting_answer = False
         _apply_refund_update(sibling, {"refund": refund})
         action = "adopted"
-    elif not _refund_has_presentment_amount(refund) and not _refund_currency_matches(
-        refund, source_tx.currency_id
-    ):
-        # No presentment breakdown to read SOURCE's own currency from, and
-        # the refund's own currency disagrees with it: `amount_minor` is
-        # then a different currency's figure, and treating it as SOURCE's
-        # own would misstate what actually moved and inflate the completed
-        # refund ledger.
+    elif not _refund_currency_matches(refund, source_tx.currency_id):
+        # The refund's own currency disagrees with SOURCE's: `amount_minor`
+        # is then a different currency's figure, and treating it as
+        # SOURCE's own would misstate what actually moved and inflate the
+        # completed refund ledger.
         _flag_refund_unmirrorable(source_tx, refund)
         action = "unmirrorable"
     else:
@@ -495,7 +464,6 @@ def mirror_external_refund(source_tx, refund, event_id):
         child = source_tx._create_child_transaction(
             amount, is_refund=True, provider_reference=refund_id
         )
-        child.xpay_processing_amount_minor = processing_minor
         _apply_refund_update(child, {"refund": refund})
         action = "mirrored"
 
@@ -518,10 +486,10 @@ def _adopt_unresolved_sibling(source_tx, refund):
     outright: the platform already gave it a definitive, different answer,
     so this report belongs to someone else.
 
-    A candidate matches when the report's own amount, read in SOURCE's own
-    processing currency, equals the candidate's own stored processing
-    amount exactly: the platform echoes back the same integer this module
-    sent, so there is nothing left to allow for. Returns the child to
+    A candidate matches when the report's own amount, in SOURCE's own
+    currency, equals the candidate's own amount exactly: the platform
+    echoes back the same integer this module sent, so there is nothing left
+    to allow for. Returns the child to
     adopt, an empty recordset when there is nothing to adopt, or the
     `_ADOPTION_AMBIGUOUS` sentinel — see `mirror_external_refund`."""
     candidates = source_tx.child_transaction_ids.filtered(
@@ -533,14 +501,12 @@ def _adopt_unresolved_sibling(source_tx, refund):
     if not candidates:
         return source_tx.browse()
 
-    processing_minor = money.parse_minor(refund.get("amount"))
-    processing_currency = _currency_upper(refund.get("currency"))
-    if processing_minor is None or processing_currency != _source_processing_currency(source_tx):
+    amount_minor = money.parse_minor(refund.get("amount"))
+    currency = _currency_upper(refund.get("currency"))
+    if amount_minor is None or currency != source_tx.currency_id.name.upper():
         return source_tx.browse()
 
-    matches = candidates.filtered(
-        lambda child: child.xpay_processing_amount_minor == processing_minor
-    )
+    matches = candidates.filtered(lambda child: _refund_matches_child(refund, amount_minor, child))
 
     if not matches:
         return source_tx.browse()
@@ -588,18 +554,6 @@ def _flag_adoption_ambiguous(source_tx, refund):
     )
 
 
-def _presentment_amount_minor(refund):
-    """The refund's presentment-currency minor amount when the mirror
-    carries one, else its (processing-currency) `amount` — the same
-    presentment-first reading `money.session_charge` uses for sessions."""
-    presentment = refund.get("presentmentDetails")
-    if isinstance(presentment, dict):
-        amount = money.parse_minor(presentment.get("amount"))
-        if amount is not None:
-            return amount
-    return money.parse_minor(refund.get("amount"))
-
-
 def _currency_upper(value):
     return value.upper() if isinstance(value, str) else None
 
@@ -622,7 +576,7 @@ def _session_identifiers(session):
     latest_charge = intent.get("latestCharge") if isinstance(intent, dict) else None
     charge_id = latest_charge.get("id") if isinstance(latest_charge, dict) else None
     try:
-        amount_minor, currency = money.session_charge(session)
+        amount_minor, currency = money.session_price(session)
         amount = money.to_odoo_amount(amount_minor, currency)
     except ValueError:
         amount, currency = None, None

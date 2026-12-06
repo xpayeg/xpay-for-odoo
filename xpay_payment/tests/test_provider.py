@@ -177,6 +177,26 @@ class TestProvider(XPayCommon):
         self.assertEqual(set(self.provider.payment_method_ids.mapped("code")), {"card"})
         self.assertEqual(set(self.provider.available_currency_ids.mapped("name")), {"EGP"})
 
+    def test_a_currency_whose_decimals_disagree_is_not_offered(self):
+        # KWD is 3 decimals in the module's own table. XPay stating 2 would
+        # charge a tenth of the price, so KWD is not offered at all: not a
+        # supported currency, and no method type a session could name.
+        transport = self._use_transport()
+        refreshed = dict(
+            self.xpay_account,
+            supportedCurrencies=[
+                {"code": "EGP", "decimals": 2, "paymentMethodTypes": ["card"]},
+                {"code": "KWD", "decimals": 2, "paymentMethodTypes": ["card"]},
+            ],
+        )
+        transport.queue(200, refreshed)
+
+        self.provider.action_xpay_refresh_account()
+
+        self.assertEqual(set(self.provider.available_currency_ids.mapped("name")), {"EGP"})
+        kwd = self.env.ref("base.KWD")
+        self.assertEqual(self.provider._xpay_enabled_wire_types(kwd), [])
+
     def test_action_refresh_account_activates_archived_methods_the_account_newly_lists(self):
         """XPay's own `instapay` and `valu`, and Odoo's own `bank_transfer`,
         all ship archived. The default active filter on `payment.method`
