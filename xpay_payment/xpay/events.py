@@ -7,6 +7,10 @@ receiver must stay forward-compatible; XPay adds event types without notice.
 
 from __future__ import annotations
 
+import re
+
+from .api_client import API_VERSION
+
 CHECKOUT_SESSION_COMPLETED = "checkout.session.completed"
 CHECKOUT_SESSION_EXPIRED = "checkout.session.expired"
 CHECKOUT_SESSION_ASYNC_PAYMENT_SUCCEEDED = "checkout.session.async_payment_succeeded"
@@ -65,3 +69,20 @@ def charge_refunds(charge: object) -> list:
     if not isinstance(refunds, list):
         return []
     return [refund for refund in refunds if isinstance(refund, dict)]
+
+
+_DATED_VERSION = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
+def foreign_api_version(event: object) -> str | None:
+    """The event's API version when it is dated and not the module's own.
+
+    Only an endpoint without the module's version (added by hand in the XPay
+    dashboard, or created by an older version of this module) sends another
+    one. Events sent before XPay dated its versions carry no date and are not
+    flagged.
+    """
+    version = event.get("api_version") if isinstance(event, dict) else None
+    if not isinstance(version, str) or not _DATED_VERSION.fullmatch(version):
+        return None
+    return None if version == API_VERSION else version

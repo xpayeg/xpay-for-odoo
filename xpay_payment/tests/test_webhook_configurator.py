@@ -75,6 +75,9 @@ class TestWebhookConfigurator(XPayCommon):
         self.provider.action_xpay_reconfigure_webhook()
 
         self.assertEqual(transport.calls[0]["method"], "POST")
+        # Events keep the shape the module reads, whatever version the
+        # merchant upgrades their account to.
+        self.assertEqual(transport.calls[0]["json_body"]["apiVersion"], "2026-06-01")
         self.assertEqual(transport.calls[1]["method"], "GET")
         self.assertEqual(transport.calls[2]["method"], "DELETE")
         self.assertIn("we_old", transport.calls[2]["url"])
