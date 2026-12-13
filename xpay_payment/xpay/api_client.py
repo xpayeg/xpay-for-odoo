@@ -18,6 +18,11 @@ from urllib.parse import quote
 from .errors import XPayApiError, XPayTransportError
 from .hosts import API_BASE
 
+# The XPay API version this module is written for. Sent on every request
+# and set on the webhook endpoint it creates, so what the module reads never
+# changes when the merchant upgrades their account's API version.
+API_VERSION = "2026-06-01"
+
 _PLANE_TEST = "test"
 _PLANE_LIVE = "live"
 
@@ -128,6 +133,7 @@ class XPayApiClient:
             "Accept": "application/json",
             "Content-Type": "application/json",
             "User-Agent": self._user_agent,
+            "X-API-Version": API_VERSION,
         }
         if idempotency_key is not None:
             headers["Idempotency-Key"] = idempotency_key

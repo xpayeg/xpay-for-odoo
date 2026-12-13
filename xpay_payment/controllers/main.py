@@ -165,6 +165,18 @@ class XPayMainController(http.Controller):
 
         event_type = payload["type"]
         event_id = payload.get("id") if isinstance(payload.get("id"), str) else None
+        foreign_version = events.foreign_api_version(payload)
+        if foreign_version:
+            # The event is still applied; the log says why a status may not
+            # have matched.
+            log(
+                _logger,
+                "error",
+                "webhook.api_version_mismatch",
+                plane=plane,
+                event_id=event_id,
+                api_version=foreign_version,
+            )
 
         if event_type not in events.SUBSCRIBED:
             self._record_health(provider, plane, success=True)

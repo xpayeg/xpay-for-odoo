@@ -153,6 +153,26 @@ class TestWebhook(XPayCommon, PaymentHttpCommon):
         self.assertEqual(tx.provider_reference, "pi_1")
         self.assertEqual(tx.xpay_charge_id, "ch_1")
 
+    def test_an_event_in_another_api_version_is_logged_and_still_applied(self):
+        tx = self._tx()
+        event = self.make_event(
+            events.CHECKOUT_SESSION_COMPLETED,
+            self.make_session(
+                session_id="cs_1",
+                status="complete",
+                payment_status="paid",
+                payment_intent=self.make_payment_intent(intent_id="pi_1", charge_id="ch_1"),
+            ),
+        )
+        event["api_version"] = "2026-12-10"
+        with self.assertLogs("odoo.addons.xpay_payment.controllers.main", level="ERROR") as logs:
+            response = self._post(event)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("webhook.api_version_mismatch", logs.output[0])
+        self.assertIn("2026-12-10", logs.output[0])
+        tx.invalidate_recordset()
+        self.assertEqual(tx.state, "done")
+
     def test_paid_session_with_a_different_amount_sets_error_and_does_not_mark_done(self):
         tx = self._tx()
         event = self.make_event(

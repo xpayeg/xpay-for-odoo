@@ -11,6 +11,7 @@ in `xpay_webhook_secret`."""
 import uuid
 
 from ..xpay import events, idempotency
+from ..xpay.api_client import API_VERSION
 from ..xpay.errors import XPayApiError
 from .logging import get_logger, log
 
@@ -42,7 +43,7 @@ def ensure_endpoint(provider, client=None):
         provider._xpay_snapshot_update({"webhook_op_id": op_id})
 
     url = _endpoint_url(provider)
-    body = {"url": url, "enabledEvents": list(events.SUBSCRIBED)}
+    body = {"url": url, "enabledEvents": list(events.SUBSCRIBED), "apiVersion": API_VERSION}
     key = idempotency.bind_to_body(idempotency.webhook_key(op_id), body)
 
     try:
